@@ -14,3 +14,7 @@ build/
 node_modules/
 package-lock.json
 .nagi-installer
+
+# SSH key pair accidentally created in the repo
+/yes
+/yes.pub
