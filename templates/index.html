@@ -783,6 +783,162 @@
             cursor: pointer;
         }
 
+        /* tmux session overview */
+        .sessions-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 950;
+            flex-direction: column;
+            background: rgba(0,0,0,0.88);
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+
+        .sessions-overlay.visible {
+            display: flex;
+        }
+
+        .sessions-overlay.shown {
+            opacity: 1;
+        }
+
+        .sessions-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+        }
+
+        .sessions-header h3 {
+            flex: 1;
+            margin: 0;
+            font-size: 15px;
+            color: var(--nagi-accent);
+        }
+
+        .sessions-header .message {
+            font-size: 12px;
+            color: #888;
+        }
+
+        @media (hover: none) {
+            /* Key hints are only useful with a hardware keyboard */
+            .sessions-header .message {
+                display: none;
+            }
+        }
+
+        .sessions-grid {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 4px 14px 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+            gap: 14px;
+            align-content: start;
+        }
+
+        .session-card {
+            width: 100%;
+            max-width: 640px;
+            justify-self: center;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            background: var(--nagi-panel);
+            overflow: hidden;
+            cursor: pointer;
+            transition: transform 0.15s ease, border-color 0.15s ease;
+        }
+
+        .session-card:hover, .session-card:active {
+            transform: scale(1.02);
+            border-color: var(--nagi-accent);
+        }
+
+        .session-card.current {
+            border-color: var(--nagi-accent);
+            box-shadow: 0 0 0 1px var(--nagi-accent);
+        }
+
+        .session-card .title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 10px;
+            font-size: 12px;
+            color: #eee;
+        }
+
+        .session-card .title .name {
+            flex: 1;
+            font-weight: bold;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .session-card .title .meta {
+            color: #888;
+            white-space: nowrap;
+        }
+
+        /* Keyboard / tap selection */
+        .session-card.selected {
+            border-color: var(--nagi-accent);
+            box-shadow: 0 0 0 3px var(--nagi-accent), 0 6px 24px rgba(0,0,0,0.6);
+            transform: scale(1.02);
+        }
+
+        .session-card.current .title .name {
+            color: var(--nagi-accent);
+        }
+
+        /* Miniature terminal: a full-size <pre> scaled down to fit */
+        .session-screen {
+            position: relative;
+            overflow: hidden;
+            background: var(--nagi-bg);
+        }
+
+        .session-screen pre {
+            position: absolute;
+            top: 0;
+            left: 0;
+            margin: 0;
+            font-family: Menlo, Monaco, "Courier New", monospace;
+            font-size: 12px;
+            line-height: 15px;
+            color: #e6e6e6;
+            white-space: pre;
+            transform-origin: 0 0;
+            pointer-events: none;
+        }
+
+        /* Copy of a miniature that grows into the real terminal */
+        .session-zoom {
+            position: fixed;
+            z-index: 960;
+            margin: 0;
+            transform-origin: 0 0;
+            transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease;
+            border-radius: 4px;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+            will-change: transform, opacity;
+        }
+
+        .sessions-empty {
+            grid-column: 1 / -1;
+            padding: 40px 10px;
+            text-align: center;
+            font-size: 13px;
+            color: #888;
+        }
+
         /* Thumbnails of prompt images */
         .thumb-strip {
             display: none;
@@ -1284,6 +1440,8 @@
                     </div>
                     <div class="button-row iphone-hide">
                         <button class="btn wide" id="tmuxBtn">tmux</button>
+                        <button class="btn next-session-btn" title="Next tmux window / session">Next</button>
+                        <button class="btn sessions-btn" title="All tmux windows">Sess</button>
                         <button class="btn wide" id="qwertyBtn">KB</button>
                         <button class="btn wide" id="customBtn">Cmd</button>
                         <button class="btn" id="themeBtn">🎨</button>
@@ -1308,6 +1466,8 @@
                 </div>
                 <div class="button-row" style="margin-top: 6px;">
                     <button class="btn wide" id="tmuxBtn2">tmux</button>
+                    <button class="btn wide next-session-btn">Next</button>
+                    <button class="btn wide sessions-btn">Sess</button>
                 </div>
             </div>
 
@@ -1422,6 +1582,16 @@
         </div>
     </div>
 
+    <!-- tmux session overview: live miniatures, tap one to switch to it -->
+    <div class="sessions-overlay" id="sessionsOverlay">
+        <div class="sessions-header">
+            <h3>tmux</h3>
+            <span class="message" id="sessionsMessage"></span>
+            <button class="btn" id="sessionsCloseBtn">×</button>
+        </div>
+        <div class="sessions-grid" id="sessionsGrid"></div>
+    </div>
+
     <!-- Image picker: upload a new image or reuse a previously uploaded one -->
     <div class="modal-overlay" id="imageModal">
         <div class="modal image-picker">
@@ -1528,7 +1698,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/rust.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/typescript.min.js"></script>
     <script>
-        const NAGI_VERSION = '1.3.0';
+        const NAGI_VERSION = '1.4.0';
         console.log(`Nagi Terminal v${NAGI_VERSION}`);
 
         const debugEl = document.getElementById('debug');
@@ -1883,6 +2053,10 @@
                             const msg = JSON.parse(event.data);
                             if (msg.type === 'update_available') {
                                 showUpdateBanner(msg.version);
+                            } else if (msg.type === 'tmux_sessions') {
+                                renderSessions(msg);
+                            } else if (msg.type === 'tmux_result') {
+                                handleTmuxResult(msg);
                             }
                         } catch (e) {
                             // Not JSON, treat as terminal data
@@ -2290,6 +2464,409 @@
         document.getElementById('textInputBtn').addEventListener('click', () => {
             textModal.classList.add('visible');
             textInput.focus();
+        });
+
+        // ========================================
+        // tmux sessions: next-session button and live overview
+        // ========================================
+
+        // Control messages share the terminal WebSocket (see CONTROL_PREFIX in main.py)
+        function sendControl(obj) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send('\x00nagi:' + JSON.stringify(obj));
+                return true;
+            }
+            return false;
+        }
+
+        const sessionsOverlay = document.getElementById('sessionsOverlay');
+        const sessionsGrid = document.getElementById('sessionsGrid');
+        const sessionsMessage = document.getElementById('sessionsMessage');
+        const SESSIONS_REFRESH_MS = 1500;
+        let sessionsTimer = null;
+        let sessionsZooming = false;
+        let sessionCharWidth = 0;
+        let selectedSessionId = null;  // window id of the card picked with the keyboard
+        let sessionsOpen = false;      // overview is up and accepting input
+
+        // ANSI colors for the miniatures
+        const ANSI_COLORS = [
+            '#2e3436', '#cc4b4b', '#4e9a06', '#c4a000', '#3d7bd9', '#a55fb5', '#06989a', '#d3d7cf',
+            '#6c7073', '#ef5350', '#8ae234', '#fce94f', '#729fcf', '#c792ea', '#34e2e2', '#ffffff'
+        ];
+
+        function ansi256(n) {
+            if (n < 16) return ANSI_COLORS[n];
+            if (n >= 232) {
+                const v = 8 + (n - 232) * 10;
+                return `rgb(${v},${v},${v})`;
+            }
+            n -= 16;
+            const level = (x) => (x === 0 ? 0 : 55 + x * 40);
+            return `rgb(${level(Math.floor(n / 36))},${level(Math.floor(n / 6) % 6)},${level(n % 6)})`;
+        }
+
+        // Convert `tmux capture-pane -e` output (text + SGR color codes) to HTML
+        function ansiToHtml(text) {
+            let fg = null, bg = null, bold = false, dim = false, reverse = false, underline = false;
+            let html = '';
+
+            const applySgr = (params) => {
+                const codes = params === '' ? [0] : params.split(/[;:]/).map(n => parseInt(n, 10) || 0);
+                for (let i = 0; i < codes.length; i++) {
+                    const c = codes[i];
+                    if (c === 0) { fg = bg = null; bold = dim = reverse = underline = false; }
+                    else if (c === 1) bold = true;
+                    else if (c === 2) dim = true;
+                    else if (c === 4) underline = true;
+                    else if (c === 7) reverse = true;
+                    else if (c === 22) { bold = false; dim = false; }
+                    else if (c === 24) underline = false;
+                    else if (c === 27) reverse = false;
+                    else if (c >= 30 && c <= 37) fg = ANSI_COLORS[c - 30];
+                    else if (c === 39) fg = null;
+                    else if (c >= 40 && c <= 47) bg = ANSI_COLORS[c - 40];
+                    else if (c === 49) bg = null;
+                    else if (c >= 90 && c <= 97) fg = ANSI_COLORS[c - 90 + 8];
+                    else if (c >= 100 && c <= 107) bg = ANSI_COLORS[c - 100 + 8];
+                    else if (c === 38 || c === 48) {
+                        let color = null;
+                        if (codes[i + 1] === 5) {
+                            color = ansi256(codes[i + 2] || 0);
+                            i += 2;
+                        } else if (codes[i + 1] === 2) {
+                            color = `rgb(${codes[i + 2] || 0},${codes[i + 3] || 0},${codes[i + 4] || 0})`;
+                            i += 4;
+                        }
+                        if (c === 38) fg = color; else bg = color;
+                    }
+                }
+            };
+
+            const emit = (chunk) => {
+                if (!chunk) return;
+                let f = fg, b = bg;
+                if (reverse) { f = bg || 'var(--nagi-bg)'; b = fg || '#e6e6e6'; }
+                let style = '';
+                if (f) style += `color:${f};`;
+                if (b) style += `background:${b};`;
+                if (bold) style += 'font-weight:bold;';
+                if (dim) style += 'opacity:0.6;';
+                if (underline) style += 'text-decoration:underline;';
+                const safe = escapeHtml(chunk);
+                html += style ? `<span style="${style}">${safe}</span>` : safe;
+            };
+
+            // CSI sequences (SGR handled, others dropped), OSC, and charset shifts
+            const re = /\x1b\[([0-9;:]*)([A-Za-z])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|[\x0e\x0f]/g;
+            let last = 0, m;
+            while ((m = re.exec(text)) !== null) {
+                emit(text.slice(last, m.index));
+                if (m[2] === 'm') applySgr(m[1]);
+                last = re.lastIndex;
+            }
+            emit(text.slice(last));
+            return html;
+        }
+
+        // Width of one character of the miniature font (they are scaled from it)
+        function getSessionCharWidth() {
+            if (!sessionCharWidth) {
+                const probe = document.createElement('div');
+                probe.className = 'session-screen';
+                probe.style.cssText = 'position:absolute;visibility:hidden;';
+                probe.innerHTML = '<pre>' + 'M'.repeat(100) + '</pre>';
+                document.body.appendChild(probe);
+                sessionCharWidth = probe.firstChild.getBoundingClientRect().width / 100;
+                probe.remove();
+            }
+            return sessionCharWidth || 7.2;
+        }
+
+        const SESSION_LINE_HEIGHT = 15;  // matches .session-screen pre
+
+        // Scale the full-size <pre> so the whole pane fits the card width
+        function layoutSessionScreen(screen) {
+            const pre = screen.firstChild;
+            const cols = Number(screen.dataset.cols) || 80;
+            const rows = Number(screen.dataset.rows) || 24;
+            const naturalWidth = cols * getSessionCharWidth();
+            const scale = screen.clientWidth / naturalWidth;
+            pre.style.width = naturalWidth + 'px';
+            pre.style.transform = `scale(${scale})`;
+            screen.style.height = Math.ceil(rows * SESSION_LINE_HEIGHT * scale) + 'px';
+        }
+
+        function renderSessions(data) {
+            if (!sessionsOpen || sessionsZooming) return;
+
+            const windows = data.windows || [];
+            const sessionCount = new Set(windows.map(w => w.session)).size;
+            if (!windows.length) {
+                sessionsGrid.innerHTML = '';
+                const empty = document.createElement('div');
+                empty.className = 'sessions-empty';
+                empty.textContent = data.error || 'No tmux sessions are running';
+                sessionsGrid.appendChild(empty);
+                return;
+            }
+            const emptyEl = sessionsGrid.querySelector('.sessions-empty');
+            if (emptyEl) emptyEl.remove();
+
+            // Update cards in place so the grid does not flicker on refresh
+            const existing = new Map();
+            sessionsGrid.querySelectorAll('.session-card').forEach(card => existing.set(card.dataset.id, card));
+
+            // One card per tmux window, across all sessions
+            windows.forEach((session, index) => {
+                let card = existing.get(session.id);
+                if (card) {
+                    existing.delete(session.id);
+                } else {
+                    card = document.createElement('div');
+                    card.className = 'session-card';
+                    card.dataset.id = session.id;
+                    card.dataset.session = session.session;
+                    card.innerHTML = '<div class="title"><span class="name"></span><span class="meta"></span></div>' +
+                        '<div class="session-screen"><pre></pre></div>';
+                    card.addEventListener('click', () => zoomIntoSession(card));
+                }
+                if (sessionsGrid.children[index] !== card) {
+                    sessionsGrid.insertBefore(card, sessionsGrid.children[index] || null);
+                }
+
+                card.classList.toggle('current', session.id === data.current);
+                // "session:index name", without the session part when there is only one
+                const prefix = sessionCount > 1 ? `${session.session_name}:${session.index}` : `${session.index}`;
+                card.querySelector('.name').textContent = `${prefix}  ${session.name}`;
+                const meta = [];
+                if (session.panes > 1) meta.push(`${session.panes} panes`);
+                if (session.id === data.current) meta.push('here');
+                card.querySelector('.meta').textContent = meta.join(' \u00b7 ');
+
+                const screen = card.querySelector('.session-screen');
+                const pre = screen.firstChild;
+                if (screen.dataset.raw !== session.screen) {
+                    screen.dataset.raw = session.screen;
+                    pre.innerHTML = ansiToHtml(session.screen.replace(/\n$/, ''));
+                }
+                screen.dataset.cols = session.cols;
+                screen.dataset.rows = session.rows;
+                layoutSessionScreen(screen);
+            });
+
+            // Windows that no longer exist
+            existing.forEach(card => card.remove());
+
+            // Start on the window shown in this terminal; keep the user's choice afterwards
+            const ids = windows.map(w => w.id);
+            if (!ids.includes(selectedSessionId)) {
+                selectedSessionId = ids.includes(data.current) ? data.current : ids[0];
+            }
+            updateSessionSelection(false);
+        }
+
+        function updateSessionSelection(scroll = true) {
+            sessionsGrid.querySelectorAll('.session-card').forEach(card => {
+                const selected = card.dataset.id === selectedSessionId;
+                card.classList.toggle('selected', selected);
+                if (selected && scroll) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            });
+        }
+
+        // Move the selection with an arrow key, following the grid as it is laid out
+        function moveSessionSelection(key) {
+            const cards = Array.from(sessionsGrid.querySelectorAll('.session-card'));
+            if (!cards.length) return;
+            const index = cards.findIndex(card => card.dataset.id === selectedSessionId);
+            if (index < 0) {
+                selectedSessionId = cards[0].dataset.id;
+                updateSessionSelection();
+                return;
+            }
+            let next = index;
+            if (key === 'ArrowRight') {
+                next = (index + 1) % cards.length;
+            } else if (key === 'ArrowLeft') {
+                next = (index - 1 + cards.length) % cards.length;
+            } else {
+                // Up / down: the nearest card in the closest row in that direction
+                // Layout positions: unlike getBoundingClientRect() these ignore
+                // the hover/selection scale transform
+                const rects = cards.map(card => ({
+                    top: card.offsetTop, left: card.offsetLeft, width: card.offsetWidth
+                }));
+                const here = rects[index];
+                const center = here.left + here.width / 2;
+                const down = key === 'ArrowDown';
+                let best = -1, bestRow = Infinity, bestDx = Infinity;
+                rects.forEach((r, i) => {
+                    const rowDistance = down ? r.top - here.top : here.top - r.top;
+                    if (rowDistance < 1) return;
+                    const dx = Math.abs(r.left + r.width / 2 - center);
+                    if (rowDistance < bestRow - 1 || (Math.abs(rowDistance - bestRow) <= 1 && dx < bestDx)) {
+                        best = i; bestRow = rowDistance; bestDx = dx;
+                    }
+                });
+                if (best >= 0) next = best;
+            }
+            selectedSessionId = cards[next].dataset.id;
+            updateSessionSelection();
+        }
+
+        // Keyboard: Ctrl+S opens/closes the overview; inside it the arrow keys
+        // select, Enter zooms in, Esc closes. Capture phase so the keys do not
+        // reach the terminal (Ctrl+S would otherwise freeze output with XOFF).
+        document.addEventListener('keydown', (e) => {
+            const open = sessionsOpen;
+            const isCtrlS = e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey &&
+                (e.key === 's' || e.key === 'S' || e.code === 'KeyS');
+
+            if (isCtrlS) {
+                e.preventDefault();
+                e.stopPropagation();
+                // Not over another dialog (Text Input, viewers, ...)
+                if (!open && document.querySelector('.modal-overlay.visible, .file-viewer-overlay.visible, .video-player-overlay.visible, .image-viewer-overlay.visible')) return;
+                if (open) closeSessions(); else openSessions();
+                return;
+            }
+            if (!open || e.metaKey) return;
+
+            // While the overview is open the keyboard belongs to it
+            e.stopPropagation();
+            if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+            e.preventDefault();
+            if (sessionsZooming) return;
+
+            if (e.key.startsWith('Arrow')) {
+                moveSessionSelection(e.key);
+            } else if (e.key === 'Enter') {
+                const card = Array.from(sessionsGrid.querySelectorAll('.session-card'))
+                    .find(c => c.dataset.id === selectedSessionId);
+                if (card) zoomIntoSession(card);
+            } else if (e.key === 'Escape') {
+                closeSessions();
+            }
+        }, true);
+
+        function openSessions() {
+            sessionsOpen = true;
+            selectedSessionId = null;
+            sessionsMessage.textContent = '\u2190\u2191\u2193\u2192 select \u00b7 Enter open \u00b7 Esc close';
+            sessionsGrid.innerHTML = '<div class="sessions-empty">Loading...</div>';
+            sessionsOverlay.classList.add('visible');
+            // Next frame so the opacity transition runs
+            requestAnimationFrame(() => sessionsOverlay.classList.add('shown'));
+            if (!sendControl({ cmd: 'tmux_list' })) {
+                sessionsGrid.firstChild.textContent = 'Not connected';
+            }
+            clearInterval(sessionsTimer);
+            sessionsTimer = setInterval(() => sendControl({ cmd: 'tmux_list' }), SESSIONS_REFRESH_MS);
+        }
+
+        function closeSessions() {
+            sessionsOpen = false;
+            clearInterval(sessionsTimer);
+            sessionsTimer = null;
+            sessionsOverlay.classList.remove('shown');
+            setTimeout(() => {
+                if (!sessionsOpen) {
+                    sessionsOverlay.classList.remove('visible');
+                    sessionsGrid.innerHTML = '';
+                }
+            }, 260);
+            if (term) term.focus();
+        }
+
+        // Tap on a miniature: switch tmux to that session while a copy of the
+        // miniature grows from the card to the place of the real terminal.
+        function zoomIntoSession(card) {
+            if (sessionsZooming) return;
+            const screen = card.querySelector('.session-screen');
+            const from = screen.getBoundingClientRect();
+            const to = document.getElementById('terminal-container').getBoundingClientRect();
+
+            sendControl({ cmd: 'tmux_switch', session: card.dataset.session, window: card.dataset.id });
+            sessionsZooming = true;
+            clearInterval(sessionsTimer);
+            sessionsTimer = null;
+
+            const clone = screen.cloneNode(true);
+            clone.classList.add('session-zoom');
+            clone.style.left = from.left + 'px';
+            clone.style.top = from.top + 'px';
+            clone.style.width = from.width + 'px';
+            clone.style.height = from.height + 'px';
+            document.body.appendChild(clone);
+
+            // Fit the terminal area while keeping the miniature's proportions
+            const scale = Math.min(to.width / from.width, to.height / from.height);
+            requestAnimationFrame(() => {
+                sessionsOverlay.classList.remove('shown');
+                clone.style.transform =
+                    `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${scale})`;
+            });
+
+            let finished = false;
+            const finish = () => {
+                if (finished) return;
+                finished = true;
+                sessionsOpen = false;
+                sessionsOverlay.classList.remove('visible');
+                sessionsGrid.innerHTML = '';
+                // Cross-fade from the enlarged miniature to the live terminal
+                clone.style.opacity = '0';
+                setTimeout(() => {
+                    clone.remove();
+                    sessionsZooming = false;
+                }, 220);
+                fitTerminal();
+                if (term) term.focus();
+            };
+            clone.addEventListener('transitionend', (e) => {
+                if (e.propertyName === 'transform') finish();
+            });
+            setTimeout(finish, 600);  // in case transitionend never fires
+        }
+
+        function handleTmuxResult(msg) {
+            if (msg.ok) return;
+            const text = msg.error || 'tmux command failed';
+            showStatusMessage(text);
+        }
+
+        // Show a message in the status bar for a few seconds
+        let statusMessageTimer = null;
+        let statusMessagePrev = '';
+        function showStatusMessage(text) {
+            const el = document.getElementById('statusText');
+            if (statusMessageTimer) {
+                clearTimeout(statusMessageTimer);
+            } else {
+                statusMessagePrev = el.textContent;
+            }
+            el.textContent = text;
+            statusMessageTimer = setTimeout(() => {
+                el.textContent = statusMessagePrev;
+                statusMessageTimer = null;
+            }, 4000);
+        }
+
+        document.querySelectorAll('.next-session-btn').forEach(btn => {
+            btn.addEventListener('click', () => sendControl({ cmd: 'tmux_next' }));
+        });
+        document.querySelectorAll('.sessions-btn').forEach(btn => {
+            btn.addEventListener('click', openSessions);
+        });
+        document.getElementById('sessionsCloseBtn').addEventListener('click', closeSessions);
+        sessionsGrid.addEventListener('click', (e) => {
+            // Tapping the empty area around the cards closes the overview
+            if (e.target === sessionsGrid) closeSessions();
+        });
+        window.addEventListener('resize', () => {
+            if (sessionsOverlay.classList.contains('visible')) {
+                sessionsGrid.querySelectorAll('.session-screen').forEach(layoutSessionScreen);
+            }
         });
 
         // ----- Upload helper (raw body POST to /api/upload) -----

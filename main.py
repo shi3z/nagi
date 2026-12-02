@@ -161,7 +161,7 @@ def is_user_allowed(user_info: dict) -> bool:
 app = FastAPI(title="Nagi")
 
 # Version check for auto-update
-FALLBACK_VERSION = "1.3.0"  # Used only when package.json cannot be read
+FALLBACK_VERSION = "1.4.0"  # Used only when package.json cannot be read
 
 def read_current_version() -> str:
     """Read the version from package.json (next to main.py, or one level up in the npm package)."""
@@ -229,7 +229,8 @@ async def check_npm_version():
             # Compare x.y parts
             local_xy = ".".join(CURRENT_VERSION.split(".")[:2])
             npm_xy = ".".join(npm_version.split(".")[:2])
-            if local_xy != npm_xy:
+            # Only a newer release counts (never offer a downgrade)
+            if local_xy != npm_xy and parse_version(npm_version) > parse_version(CURRENT_VERSION):
                 latest_version_info["version"] = npm_version
                 latest_version_info["has_update"] = True
                 # Notify all connected clients
@@ -774,6 +775,92 @@ async def index(request: Request, token: str = Query(None)):
     )
 
 
+# ----- tmux session switching -----
+# Control messages arrive on the terminal WebSocket as text starting with this
+# prefix (a NUL byte never appears in typed or pasted text), followed by JSON.
+CONTROL_PREFIX = "\x00nagi:"
+TMUX_SEP = "|~|"
+TMUX_PREVIEW_MAX_WINDOWS = 32
+
+
+async def run_tmux(*args: str) -> tuple[int, str]:
+    """Run a tmux command. Returns (returncode, stdout or error text)."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "tmux", *args,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
+        )
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=5)
+    except FileNotFoundError:
+        return (127, "tmux is not installed")
+    except asyncio.TimeoutError:
+        return (124, "tmux timed out")
+    if proc.returncode != 0:
+        return (proc.returncode, stderr.decode("utf-8", "replace").strip())
+    return (0, stdout.decode("utf-8", "replace"))
+
+
+async def tmux_client_location(pty_name: str) -> Optional[tuple[str, str]]:
+    """(session id, window id) shown by the tmux client on this terminal, if any."""
+    code, out = await run_tmux(
+        "list-clients", "-F", TMUX_SEP.join(["#{client_tty}", "#{session_id}", "#{window_id}"]))
+    if code != 0:
+        return None
+    for line in out.splitlines():
+        parts = line.split(TMUX_SEP)
+        if len(parts) == 3 and parts[0] == pty_name:
+            return (parts[1], parts[2])
+    return None
+
+
+async def tmux_list_windows(pty_name: str, with_screens: bool = True) -> dict:
+    """List every window of every tmux session, with a snapshot of its active pane."""
+    fields = ["session_id", "session_name", "window_id", "window_index", "window_name",
+              "window_panes", "pane_active", "pane_id", "pane_width", "pane_height"]
+    fmt = TMUX_SEP.join(f"#{{{f}}}" for f in fields)
+    code, out = await run_tmux("list-panes", "-a", "-F", fmt)
+    if code != 0:
+        # No server running simply means there are no sessions
+        return {"windows": [], "current": None, "error": out if code in (124, 127) else None}
+
+    windows = []
+    for line in out.splitlines():
+        parts = line.split(TMUX_SEP)
+        if len(parts) != len(fields):
+            continue
+        info = dict(zip(fields, parts))
+        if info["pane_active"] != "1":
+            continue  # one card per window: its active pane
+        windows.append({
+            "id": info["window_id"],
+            "session": info["session_id"],
+            "session_name": info["session_name"],
+            "index": int(info["window_index"] or 0),
+            "name": info["window_name"],
+            "panes": int(info["window_panes"] or 1),
+            "pane": info["pane_id"],
+            "cols": int(info["pane_width"] or 80),
+            "rows": int(info["pane_height"] or 24),
+            "screen": ""
+        })
+    windows = windows[:TMUX_PREVIEW_MAX_WINDOWS]
+
+    async def capture(window: dict):
+        # -e keeps colors, -p prints to stdout
+        code, text = await run_tmux("capture-pane", "-p", "-e", "-t", window["pane"])
+        if code == 0:
+            window["screen"] = text
+
+    if with_screens:
+        await asyncio.gather(*(capture(w) for w in windows))
+    for window in windows:
+        del window["pane"]
+
+    location = await tmux_client_location(pty_name)
+    return {"windows": windows, "current": location[1] if location else None, "error": None}
+
+
 @app.websocket("/ws")
 async def websocket_terminal(websocket: WebSocket, token: str = Query(None)):
     """WebSocket endpoint for terminal communication."""
@@ -834,7 +921,68 @@ async def websocket_terminal(websocket: WebSocket, token: str = Query(None)):
         preexec_fn=os.setsid,
     )
 
+    pty_name = os.ttyname(slave_fd)
     os.close(slave_fd)
+
+    async def tmux_switch(session_id: Optional[str], window_id: Optional[str]) -> Optional[str]:
+        """Show another tmux window in this terminal.
+
+        With no target, go to the next window, continuing into the next
+        session after the last window of a session.
+        Returns an error message, or None on success.
+        """
+        location = await tmux_client_location(pty_name)
+
+        if session_id is None or window_id is None:
+            windows = (await tmux_list_windows(pty_name, with_screens=False))["windows"]
+            if not windows:
+                return "No tmux sessions are running"
+            ids = [w["id"] for w in windows]
+            position = ids.index(location[1]) if location and location[1] in ids else -1
+            target = windows[(position + 1) % len(windows)]
+            session_id, window_id = target["session"], target["id"]
+        elif not re.fullmatch(r"\$\d+", session_id) or not re.fullmatch(r"@\d+", window_id):
+            return "Invalid target"
+
+        # Make it the session's current window, then show that session here
+        code, out = await run_tmux("select-window", "-t", window_id)
+        if code != 0:
+            return out or "tmux select-window failed"
+
+        if location:
+            # tmux is running here: switch its client
+            if location[0] == session_id:
+                return None
+            code, out = await run_tmux("switch-client", "-c", pty_name, "-t", session_id)
+            return None if code == 0 else (out or "tmux switch-client failed")
+
+        # tmux is not running here. Attach only when the shell is waiting at
+        # its prompt (it is the foreground process), never while a program runs.
+        try:
+            at_prompt = os.tcgetpgrp(master_fd) == process.pid
+        except OSError:
+            at_prompt = False
+        if not at_prompt:
+            return "This terminal is not attached to tmux"
+        os.write(master_fd, f"tmux attach -t '{session_id}'\n".encode())
+        return None
+
+    async def handle_control(payload: str):
+        """Handle a JSON control message from the browser."""
+        try:
+            msg = json.loads(payload)
+            cmd = msg.get("cmd")
+            if cmd == "tmux_list":
+                result = await tmux_list_windows(pty_name)
+                await websocket.send_text(json.dumps({"type": "tmux_sessions", **result}))
+            elif cmd in ("tmux_next", "tmux_switch"):
+                if cmd == "tmux_switch":
+                    error = await tmux_switch(msg.get("session"), msg.get("window"))
+                else:
+                    error = await tmux_switch(None, None)
+                await websocket.send_text(json.dumps({"type": "tmux_result", "ok": error is None, "error": error}))
+        except Exception as e:
+            logger.debug(f"Control message failed: {e}")
 
     # Set master to non-blocking
     flags = fcntl.fcntl(master_fd, fcntl.F_GETFL)
@@ -881,6 +1029,10 @@ async def websocket_terminal(websocket: WebSocket, token: str = Query(None)):
                 data = message["bytes"]
             elif "text" in message:
                 text = message["text"]
+                if text.startswith(CONTROL_PREFIX):
+                    # Run in the background so typing is never blocked by tmux
+                    asyncio.create_task(handle_control(text[len(CONTROL_PREFIX):]))
+                    continue
                 # Handle resize command
                 if text.startswith("resize:"):
                     _, size = text.split(":", 1)
