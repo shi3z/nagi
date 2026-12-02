@@ -68,6 +68,18 @@ main() {
         "$venv/bin/python" -m pip install --quiet --disable-pip-version-check -r "$dir/requirements.txt"
     fi
 
+    # Optional: agent log viewer for the Log panel (needs git). Nagi works without it.
+    local claudelog="claudelog @ git+https://github.com/shi3z/agent_logviewer"
+    if command -v git >/dev/null 2>&1; then
+        if command -v uv >/dev/null 2>&1; then
+            uv pip install --quiet --python "$venv/bin/python" "$claudelog" 2>/dev/null ||
+                info "Skipped the agent log viewer (claudelog); the rest of Nagi is unaffected."
+        else
+            "$venv/bin/python" -m pip install --quiet --disable-pip-version-check "$claudelog" 2>/dev/null ||
+                info "Skipped the agent log viewer (claudelog); the rest of Nagi is unaffected."
+        fi
+    fi
+
     # ---- 3. `nagi` command -----------------------------------------------
     if [ -z "${NAGI_NO_LAUNCHER:-}" ]; then
         mkdir -p "$bin_dir"

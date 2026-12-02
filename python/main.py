@@ -3,6 +3,8 @@
 
 import asyncio
 import fcntl
+import glob
+import hashlib
 import json
 import logging
 import mimetypes
@@ -10,11 +12,13 @@ import os
 import pty
 import re
 import secrets
+import shutil
 import socket
 import struct
 import subprocess
 import sys
 import termios
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -30,7 +34,7 @@ logging.basicConfig(
 logger = logging.getLogger("nagi")
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 # Base directory for resolving paths (PyInstaller compatible)
@@ -161,7 +165,7 @@ def is_user_allowed(user_info: dict) -> bool:
 app = FastAPI(title="Nagi")
 
 # Version check for auto-update
-FALLBACK_VERSION = "1.4.0"  # Used only when package.json cannot be read
+FALLBACK_VERSION = "1.5.0"  # Used only when package.json cannot be read
 
 def read_current_version() -> str:
     """Read the version from package.json (next to main.py, or one level up in the npm package)."""
@@ -775,6 +779,293 @@ async def index(request: Request, token: str = Query(None)):
     )
 
 
+# ----- System monitor (CPU / memory / GPU / disk / network) -----
+# Rates are computed from the difference to the previous sample.
+_prev_cpu: dict = {}
+_prev_net: dict = {"time": 0.0, "rx": 0, "tx": 0}
+DISK_FS_TYPES = {"ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "f2fs", "apfs", "hfs",
+                 "nfs", "nfs4", "cifs", "exfat", "vfat", "ntfs", "fuseblk"}
+
+
+def read_cpu_stats() -> Optional[dict]:
+    """CPU usage in percent (total and per core) from /proc/stat."""
+    try:
+        lines = Path("/proc/stat").read_text().splitlines()
+    except OSError:
+        return None
+    result = {"total": 0.0, "cores": []}
+    for line in lines:
+        if not line.startswith("cpu"):
+            break
+        parts = line.split()
+        values = [int(v) for v in parts[1:9]]
+        idle = values[3] + values[4]  # idle + iowait
+        total = sum(values)
+        prev_total, prev_idle = _prev_cpu.get(parts[0], (total, idle))
+        _prev_cpu[parts[0]] = (total, idle)
+        delta = total - prev_total
+        usage = 100.0 * (1 - (idle - prev_idle) / delta) if delta > 0 else 0.0
+        usage = round(max(0.0, min(100.0, usage)), 1)
+        if parts[0] == "cpu":
+            result["total"] = usage
+        else:
+            result["cores"].append(usage)
+    return result
+
+
+def read_memory_stats() -> Optional[dict]:
+    """Memory and swap usage in bytes from /proc/meminfo."""
+    try:
+        info = {}
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            key, _, rest = line.partition(":")
+            info[key] = int(rest.split()[0]) * 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    total = info.get("MemTotal", 0)
+    available = info.get("MemAvailable", info.get("MemFree", 0))
+    swap_total = info.get("SwapTotal", 0)
+    return {
+        "total": total, "used": total - available,
+        "swap_total": swap_total, "swap_used": swap_total - info.get("SwapFree", 0)
+    }
+
+
+def read_disk_stats() -> list:
+    """Usage of each real filesystem (one entry per device)."""
+    mounts = []
+    try:
+        for line in Path("/proc/mounts").read_text().splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[2] in DISK_FS_TYPES:
+                mounts.append((parts[0], parts[1].replace("\\040", " ")))
+    except OSError:
+        mounts = [("/", "/")]
+    disks, seen = [], set()
+    for device, mount in mounts:
+        if device in seen or mount.startswith(("/snap/", "/boot/efi", "/var/lib/docker/")):
+            continue
+        seen.add(device)
+        try:
+            usage = shutil.disk_usage(mount)
+        except OSError:
+            continue
+        if usage.total > 0:
+            disks.append({"mount": mount, "total": usage.total, "used": usage.used})
+    return disks[:8]
+
+
+def read_network_stats() -> Optional[dict]:
+    """Receive / transmit rate in bytes per second, all interfaces except lo."""
+    try:
+        lines = Path("/proc/net/dev").read_text().splitlines()[2:]
+    except OSError:
+        return None
+    rx = tx = 0
+    for line in lines:
+        name, _, rest = line.partition(":")
+        fields = rest.split()
+        if name.strip() == "lo" or len(fields) < 9:
+            continue
+        rx += int(fields[0])
+        tx += int(fields[8])
+    now = time.monotonic()
+    elapsed = now - _prev_net["time"]
+    rates = {"rx": 0.0, "tx": 0.0}
+    if _prev_net["time"] and elapsed > 0:
+        rates = {"rx": max(0.0, (rx - _prev_net["rx"]) / elapsed),
+                 "tx": max(0.0, (tx - _prev_net["tx"]) / elapsed)}
+    _prev_net.update({"time": now, "rx": rx, "tx": tx})
+    return rates
+
+
+_nvidia_smi_missing = False
+
+
+async def read_gpu_stats() -> list:
+    """Per-GPU utilization, memory, temperature and power via nvidia-smi."""
+    global _nvidia_smi_missing
+    if _nvidia_smi_missing:
+        return []
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "nvidia-smi",
+            "--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
+            "--format=csv,noheader,nounits",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=5)
+    except FileNotFoundError:
+        _nvidia_smi_missing = True
+        return []
+    except Exception:
+        return []
+    if proc.returncode != 0:
+        return []
+
+    def number(text: str) -> Optional[float]:
+        try:
+            return float(text)
+        except ValueError:
+            return None  # e.g. "[N/A]"
+
+    gpus = []
+    for line in stdout.decode("utf-8", "replace").splitlines():
+        parts = [part.strip() for part in line.split(",")]
+        if len(parts) < 7:
+            continue
+        gpus.append({
+            "index": parts[0], "name": parts[1],
+            "util": number(parts[2]),
+            "mem_used": number(parts[3]), "mem_total": number(parts[4]),  # MiB
+            "temp": number(parts[5]), "power": number(parts[6])
+        })
+    return gpus
+
+
+async def read_system_stats() -> dict:
+    """One sample for the monitor view."""
+    try:
+        load = list(os.getloadavg())
+    except OSError:
+        load = None
+    return {
+        "host": socket.gethostname(),
+        "cpu": read_cpu_stats(),
+        "memory": read_memory_stats(),
+        "disks": read_disk_stats(),
+        "network": read_network_stats(),
+        "gpus": await read_gpu_stats(),
+        "load": load
+    }
+
+
+# ----- Agent log viewer (claudelog, https://github.com/shi3z/agent_logviewer) -----
+# Optional: when the claudelog package is installed its web UI is served under
+# /claudelog/ behind Nagi's authentication.
+try:
+    from claudelog.cli import DEFAULT_DB as CLAUDELOG_DB
+    from claudelog.index import Index as ClaudelogIndex
+    from claudelog.server import Api as ClaudelogApi, STATIC_DIR as CLAUDELOG_STATIC
+    CLAUDELOG_AVAILABLE = True
+except Exception:
+    CLAUDELOG_AVAILABLE = False
+
+CLAUDELOG_PREFIX = "/claudelog"
+CLAUDE_PROJECTS_DIR = Path.home() / ".claude" / "projects"
+_claudelog_api = None
+
+
+def get_claudelog_api():
+    """The shared claudelog query layer (created on first use)."""
+    global _claudelog_api
+    if _claudelog_api is None:
+        _claudelog_api = ClaudelogApi(ClaudelogIndex(CLAUDELOG_DB))
+    return _claudelog_api
+
+
+def find_claude_session(cwd: str) -> Optional[str]:
+    """Id of the most recent Claude Code session started in this directory."""
+    project_dir = CLAUDE_PROJECTS_DIR / re.sub(r"[^A-Za-z0-9]", "-", cwd)
+    files = glob.glob(str(project_dir / "*.jsonl"))
+    if not files:
+        return None
+    return Path(max(files, key=os.path.getmtime)).stem
+
+
+def claudelog_rewrite(name: str, body: str) -> str:
+    """The UI assumes it is served from "/"; point its absolute URLs at the prefix."""
+    if name.endswith(".html"):
+        body = body.replace('href="/', f'href="{CLAUDELOG_PREFIX}/').replace('src="/', f'src="{CLAUDELOG_PREFIX}/')
+    elif name.endswith(".js"):
+        for quote in ("'", "`", '"'):
+            body = body.replace(f"{quote}/api/", f"{quote}{CLAUDELOG_PREFIX}/api/")
+            body = body.replace(f"{quote}/images/", f"{quote}{CLAUDELOG_PREFIX}/images/")
+    return body
+
+
+def claudelog_query(request: Request) -> dict:
+    """Query string in the dict-of-lists shape claudelog expects."""
+    query: dict = {}
+    for key, value in request.query_params.multi_items():
+        query.setdefault(key, []).append(value)
+    return query
+
+
+def claudelog_dispatch(path: str, query: dict, method: str):
+    """Serve one claudelog request. Runs in a worker thread (sqlite, file IO)."""
+    api = get_claudelog_api()
+
+    def as_json(data, status_code: int = 200):
+        return Response(json.dumps(data, ensure_ascii=False, default=str),
+                        status_code=status_code, media_type="application/json; charset=utf-8",
+                        headers={"Cache-Control": "no-store"})
+
+    def flag(name: str) -> bool:
+        return (query.get(name) or ["0"])[0] in ("1", "true", "yes")
+
+    if path == "api/reindex":
+        return as_json(api.reindex(rebuild=flag("rebuild")))
+    if method != "GET":
+        return as_json({"error": "not found"}, 404)
+    if path == "api/search":
+        return as_json(api.search(query))
+    if path == "api/sessions":
+        return as_json(api.sessions(query))
+    if path == "api/projects":
+        return as_json(api.projects(query))
+    if path == "api/stats":
+        return as_json(api.stats(query))
+    for prefix, handler in (("api/session/", api.session), ("api/export/", api.export)):
+        if path.startswith(prefix):
+            data = handler(path[len(prefix):], query)
+            return as_json(data) if data else as_json({"error": "no such session"}, 404)
+    if path.startswith("api/html/"):
+        doc = api.html(path[len("api/html/"):], query)
+        if doc is None:
+            return as_json({"error": "no such session"}, 404)
+        body, _filename = doc
+        return Response(body, media_type="text/html; charset=utf-8",
+                        headers={"Content-Disposition": 'attachment; filename="claudelog.html"'})
+    if path.startswith("api/"):
+        return as_json({"error": "unknown endpoint"}, 404)
+
+    if path.startswith("images/"):
+        image = Path(api.index.image_dir) / Path(path).name
+        if not image.is_file():
+            return as_json({"error": "no such image"}, 404)
+        return Response(image.read_bytes(),
+                        media_type=mimetypes.guess_type(str(image))[0] or "application/octet-stream",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+    # Static files of the UI
+    name = Path(path).name if path else "index.html"
+    static_file = Path(CLAUDELOG_STATIC) / name
+    if not static_file.is_file():
+        return as_json({"error": "not found"}, 404)
+    media_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    if name.endswith((".html", ".js", ".css")):
+        return Response(claudelog_rewrite(name, static_file.read_text(encoding="utf-8")),
+                        media_type=f"{media_type}; charset=utf-8",
+                        headers={"Cache-Control": "no-store"})
+    return Response(static_file.read_bytes(), media_type=media_type)
+
+
+@app.api_route(CLAUDELOG_PREFIX + "/{path:path}", methods=["GET", "POST"])
+async def claudelog_route(request: Request, path: str = ""):
+    """claudelog web UI and API, behind Nagi's authentication."""
+    # The UI is loaded in an iframe and cannot add ?token= to its own
+    # requests, so the token may also come from a cookie set by the Nagi page.
+    token = request.query_params.get("token") or request.cookies.get("nagi_token")
+    is_valid, _ = verify_auth_with_request(token, request)
+    if not is_valid:
+        return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+    if not CLAUDELOG_AVAILABLE:
+        return JSONResponse(status_code=404, content={"error": "claudelog is not installed"})
+    return await asyncio.to_thread(claudelog_dispatch, path, claudelog_query(request), request.method)
+
+
 # ----- tmux session switching -----
 # Control messages arrive on the terminal WebSocket as text starting with this
 # prefix (a NUL byte never appears in typed or pasted text), followed by JSON.
@@ -801,17 +1092,100 @@ async def run_tmux(*args: str) -> tuple[int, str]:
     return (0, stdout.decode("utf-8", "replace"))
 
 
-async def tmux_client_location(pty_name: str) -> Optional[tuple[str, str]]:
-    """(session id, window id) shown by the tmux client on this terminal, if any."""
-    code, out = await run_tmux(
-        "list-clients", "-F", TMUX_SEP.join(["#{client_tty}", "#{session_id}", "#{window_id}"]))
+async def tmux_client_info(pty_name: str) -> Optional[dict]:
+    """What the tmux client on this terminal is showing, if tmux runs here."""
+    fields = ["client_tty", "session_id", "window_id", "pane_id", "pane_current_path",
+              "session_name", "window_index", "window_name"]
+    code, out = await run_tmux("list-clients", "-F", TMUX_SEP.join(f"#{{{f}}}" for f in fields))
     if code != 0:
         return None
     for line in out.splitlines():
         parts = line.split(TMUX_SEP)
-        if len(parts) == 3 and parts[0] == pty_name:
-            return (parts[1], parts[2])
+        if len(parts) == len(fields) and parts[0] == pty_name:
+            return dict(zip(fields, parts))
     return None
+
+
+async def tmux_client_location(pty_name: str) -> Optional[tuple[str, str]]:
+    """(session id, window id) shown by the tmux client on this terminal, if any."""
+    info = await tmux_client_info(pty_name)
+    return (info["session_id"], info["window_id"]) if info else None
+
+
+TMUX_HISTORY_LINES = 5000
+
+
+async def tmux_history(pty_name: str) -> dict:
+    """Scrollback of the pane shown in this terminal, with colors."""
+    info = await tmux_client_info(pty_name)
+    if not info:
+        return {"ok": False, "error": "This terminal is not attached to tmux"}
+    # -J joins wrapped lines so copied text has no artificial line breaks
+    code, text = await run_tmux("capture-pane", "-p", "-e", "-J",
+                                "-S", f"-{TMUX_HISTORY_LINES}", "-t", info["pane_id"])
+    if code != 0:
+        return {"ok": False, "error": text or "tmux capture-pane failed"}
+    return {
+        "ok": True,
+        "text": text,
+        "title": f"{info['session_name']}:{info['window_index']} {info['window_name']}",
+        "cwd": info["pane_current_path"]
+    }
+
+
+# Claude Code redraws its screen about once a second while it works (spinner,
+# timer), so a Claude pane whose screen stops changing is waiting for the user.
+AGENT_STOPPED_AFTER = 8.0  # seconds without any screen change
+_pane_activity: dict[str, tuple[str, float]] = {}  # pane id -> (screen digest, last change)
+
+
+async def claude_status() -> list:
+    """Every tmux pane running Claude Code and how long its screen has been still."""
+    fields = ["session_id", "session_name", "window_id", "window_index", "pane_id",
+              "pane_current_command"]
+    code, out = await run_tmux("list-panes", "-a", "-F", TMUX_SEP.join(f"#{{{f}}}" for f in fields))
+    if code != 0:
+        return []
+    panes = []
+    for line in out.splitlines():
+        parts = line.split(TMUX_SEP)
+        if len(parts) == len(fields):
+            info = dict(zip(fields, parts))
+            if info["pane_current_command"].startswith("claude"):
+                panes.append(info)
+
+    now = time.monotonic()
+
+    async def check(info: dict) -> Optional[dict]:
+        code, screen = await run_tmux("capture-pane", "-p", "-t", info["pane_id"])
+        if code != 0:
+            return None
+        digest = hashlib.sha1(screen.encode("utf-8", "replace")).hexdigest()
+        previous = _pane_activity.get(info["pane_id"])
+        if previous is None:
+            # First look: unknown how long it has been still, so not "stopped" yet
+            _pane_activity[info["pane_id"]] = (digest, now)
+            idle = 0.0
+        elif previous[0] != digest:
+            _pane_activity[info["pane_id"]] = (digest, now)
+            idle = 0.0
+        else:
+            idle = now - previous[1]
+        return {
+            "session": info["session_id"],
+            "window": info["window_id"],
+            "label": f"{info['session_name']}:{info['window_index']}",
+            "idle": round(idle),
+            "stopped": idle >= AGENT_STOPPED_AFTER
+        }
+
+    results = [r for r in await asyncio.gather(*(check(p) for p in panes)) if r]
+    # Forget panes that no longer exist
+    alive = {p["pane_id"] for p in panes}
+    for pane_id in list(_pane_activity):
+        if pane_id not in alive:
+            del _pane_activity[pane_id]
+    return results
 
 
 async def tmux_list_windows(pty_name: str, with_screens: bool = True) -> dict:
@@ -975,6 +1349,33 @@ async def websocket_terminal(websocket: WebSocket, token: str = Query(None)):
             if cmd == "tmux_list":
                 result = await tmux_list_windows(pty_name)
                 await websocket.send_text(json.dumps({"type": "tmux_sessions", **result}))
+            elif cmd == "tmux_history":
+                result = await tmux_history(pty_name)
+                await websocket.send_text(json.dumps({"type": "tmux_history", **result}))
+            elif cmd == "claude_status":
+                await websocket.send_text(json.dumps({"type": "claude_status", "agents": await claude_status()}))
+            elif cmd == "system_stats":
+                await websocket.send_text(json.dumps({"type": "system_stats", **(await read_system_stats())}))
+            elif cmd == "agent_log":
+                # Which claudelog page shows the agent session of this pane
+                info = await tmux_client_info(pty_name)
+                if info:
+                    cwd = info["pane_current_path"]
+                else:
+                    # Not in tmux: the directory of whatever runs in this terminal
+                    try:
+                        cwd = os.readlink(f"/proc/{os.tcgetpgrp(master_fd)}/cwd")
+                    except OSError:
+                        cwd = None
+                session = None
+                if CLAUDELOG_AVAILABLE and cwd:
+                    session = find_claude_session(cwd)
+                    # Pick up what the agent wrote since the last look
+                    await asyncio.to_thread(get_claudelog_api().reindex)
+                await websocket.send_text(json.dumps({
+                    "type": "agent_log", "available": CLAUDELOG_AVAILABLE,
+                    "session": session, "cwd": cwd, "prefix": CLAUDELOG_PREFIX
+                }))
             elif cmd in ("tmux_next", "tmux_switch"):
                 if cmd == "tmux_switch":
                     error = await tmux_switch(msg.get("session"), msg.get("window"))

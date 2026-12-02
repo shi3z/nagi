@@ -783,6 +783,301 @@
             cursor: pointer;
         }
 
+        /* Buttons in the top-right corner */
+        .top-buttons {
+            position: fixed;
+            top: 8px;
+            right: 8px;
+            z-index: 499;
+            display: flex;
+            gap: 6px;
+        }
+
+        .top-buttons .filer-toggle-btn {
+            position: static;
+        }
+
+        /* Warning in the status bar when a Claude Code session is waiting */
+        .agent-alert {
+            display: none;
+            flex: 1;
+            min-width: 0;
+            margin: 0 12px;
+            padding-right: 190px;  /* keep clear of the top-right buttons */
+            color: #ff5252;
+            font-weight: bold;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            cursor: pointer;
+        }
+
+        .agent-alert.visible {
+            display: block;
+        }
+
+        .session-card .agent-badge {
+            display: none;
+            padding: 1px 7px;
+            border-radius: 9px;
+            font-size: 11px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .session-card .agent-badge.working {
+            display: inline-block;
+            color: #7CFC9A;
+            background: rgba(60, 200, 110, 0.18);
+        }
+
+        .session-card .agent-badge.stopped {
+            display: inline-block;
+            color: #fff;
+            background: #d32f2f;
+        }
+
+        .session-card.agent-stopped {
+            border-color: #d32f2f;
+        }
+
+        /* Full-screen panels: scrollback / agent log, system monitor */
+        .panel-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 940;
+            flex-direction: column;
+            background: var(--nagi-bg);
+        }
+
+        .panel-overlay.visible {
+            display: flex;
+        }
+
+        .panel-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            background: #0f3460;
+            border-bottom: 1px solid var(--nagi-accent);
+        }
+
+        .panel-header h3 {
+            flex: 1;
+            min-width: 0;
+            margin: 0;
+            font-size: 14px;
+            color: var(--nagi-accent);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .panel-header .btn {
+            padding: 6px 10px;
+            min-width: auto;
+        }
+
+        .panel-header .btn.active {
+            background: var(--nagi-accent);
+            color: var(--nagi-panel);
+        }
+
+        .log-body {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+        }
+
+        /* Scrollback as ordinary text: native scrolling, selection and copy */
+        .log-text {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            margin: 0;
+            padding: 10px 12px 40px;
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+            font-family: Menlo, Monaco, "Courier New", monospace;
+            font-size: 13px;
+            line-height: 1.35;
+            color: #e6e6e6;
+            white-space: pre-wrap;
+            word-break: break-all;
+            user-select: text;
+            -webkit-user-select: text;
+            -webkit-touch-callout: default;
+        }
+
+        .log-text.nowrap {
+            white-space: pre;
+            word-break: normal;
+        }
+
+        .log-agent {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: #fff;
+        }
+
+        .log-message {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 30px 20px;
+            text-align: center;
+            font-size: 13px;
+            line-height: 1.7;
+            color: #aaa;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .log-message code {
+            display: inline-block;
+            margin-top: 8px;
+            padding: 6px 10px;
+            border-radius: 6px;
+            background: #000;
+            color: #eee;
+            font-size: 12px;
+            word-break: break-all;
+        }
+
+        /* System monitor */
+        .monitor-grid {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 12px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+            gap: 12px;
+            align-content: start;
+        }
+
+        .monitor-card {
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            background: var(--nagi-panel);
+            padding: 10px 12px;
+            min-width: 0;
+        }
+
+        .monitor-card .head {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .monitor-card .head .label {
+            flex: 1;
+            min-width: 0;
+            font-size: 12px;
+            font-weight: bold;
+            color: #ccc;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .monitor-card .head .value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #fff;
+            white-space: nowrap;
+        }
+
+        .monitor-card .sub {
+            margin-top: 6px;
+            font-size: 11px;
+            color: #999;
+        }
+
+        .monitor-card .sub b {
+            font-weight: bold;
+        }
+
+        .monitor-card canvas {
+            display: block;
+            width: 100%;
+            height: 90px;
+            border-radius: 4px;
+            background: rgba(0,0,0,0.25);
+        }
+
+        .monitor-cores {
+            display: flex;
+            gap: 2px;
+            height: 26px;
+            margin-top: 6px;
+            align-items: flex-end;
+        }
+
+        .monitor-cores span {
+            flex: 1;
+            min-width: 2px;
+            background: #4fc3f7;
+            border-radius: 1px;
+        }
+
+        .monitor-disk {
+            margin-top: 8px;
+        }
+
+        .monitor-disk .row {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 11px;
+            color: #ccc;
+        }
+
+        .monitor-disk .row span:first-child {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .monitor-disk .bar {
+            height: 8px;
+            margin-top: 3px;
+            border-radius: 4px;
+            background: rgba(0,0,0,0.35);
+            overflow: hidden;
+        }
+
+        .monitor-disk .bar div {
+            height: 100%;
+            background: #4fc3f7;
+        }
+
+        .monitor-disk.warn .bar div {
+            background: #ffb300;
+        }
+
+        .monitor-disk.full .bar div {
+            background: #e53935;
+        }
+
+        .monitor-disk.full .row span:last-child {
+            color: #ff5252;
+            font-weight: bold;
+        }
+
         /* tmux session overview */
         .sessions-overlay {
             display: none;
@@ -1361,7 +1656,11 @@
     </div>
 
     <!-- File Browser Toggle Button -->
-    <button class="filer-toggle-btn" id="filerToggleBtn">Files</button>
+    <div class="top-buttons">
+        <button class="filer-toggle-btn" id="monitorBtn" title="System monitor">Mon</button>
+        <button class="filer-toggle-btn" id="logBtn" title="Scrollback and agent log">Log</button>
+        <button class="filer-toggle-btn" id="filerToggleBtn">Files</button>
+    </div>
 
     <!-- File Browser Side Panel -->
     <div class="filer-panel" id="filerPanel">
@@ -1389,6 +1688,7 @@
                 <div class="status-dot" id="statusDot"></div>
                 <span id="statusText">Initializing...</span>
             </div>
+            <span class="agent-alert" id="agentAlert"></span>
             <span id="termSize">--x--</span>
         </div>
 
@@ -1582,6 +1882,33 @@
         </div>
     </div>
 
+    <!-- Scrollback as selectable text, and the agent (Claude Code) log -->
+    <div class="panel-overlay" id="logOverlay">
+        <div class="panel-header">
+            <h3 id="logTitle">Log</h3>
+            <button class="btn active" id="logTabTerminal">Terminal</button>
+            <button class="btn" id="logTabAgent">Agent</button>
+            <button class="btn" id="logWrapBtn" title="Toggle line wrapping">Wrap</button>
+            <button class="btn" id="logCopyBtn">Copy</button>
+            <button class="btn" id="logRefreshBtn">↻</button>
+            <button class="btn" id="logCloseBtn">×</button>
+        </div>
+        <div class="log-body">
+            <pre class="log-text" id="logText"></pre>
+            <iframe class="log-agent" id="logAgent" style="display:none"></iframe>
+            <div class="log-message" id="logMessage" style="display:none"></div>
+        </div>
+    </div>
+
+    <!-- System monitor -->
+    <div class="panel-overlay" id="monitorOverlay">
+        <div class="panel-header">
+            <h3 id="monitorTitle">System monitor</h3>
+            <button class="btn" id="monitorCloseBtn">×</button>
+        </div>
+        <div class="monitor-grid" id="monitorGrid"></div>
+    </div>
+
     <!-- tmux session overview: live miniatures, tap one to switch to it -->
     <div class="sessions-overlay" id="sessionsOverlay">
         <div class="sessions-header">
@@ -1698,7 +2025,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/rust.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/typescript.min.js"></script>
     <script>
-        const NAGI_VERSION = '1.4.0';
+        const NAGI_VERSION = '1.5.0';
         console.log(`Nagi Terminal v${NAGI_VERSION}`);
 
         const debugEl = document.getElementById('debug');
@@ -2057,6 +2384,14 @@
                                 renderSessions(msg);
                             } else if (msg.type === 'tmux_result') {
                                 handleTmuxResult(msg);
+                            } else if (msg.type === 'tmux_history') {
+                                renderLogText(msg);
+                            } else if (msg.type === 'agent_log') {
+                                renderAgentLog(msg);
+                            } else if (msg.type === 'system_stats') {
+                                renderMonitor(msg);
+                            } else if (msg.type === 'claude_status') {
+                                renderClaudeStatus(msg.agents || []);
                             }
                         } catch (e) {
                             // Not JSON, treat as terminal data
@@ -2627,7 +2962,7 @@
                     card.className = 'session-card';
                     card.dataset.id = session.id;
                     card.dataset.session = session.session;
-                    card.innerHTML = '<div class="title"><span class="name"></span><span class="meta"></span></div>' +
+                    card.innerHTML = '<div class="title"><span class="name"></span><span class="agent-badge"></span><span class="meta"></span></div>' +
                         '<div class="session-screen"><pre></pre></div>';
                     card.addEventListener('click', () => zoomIntoSession(card));
                 }
@@ -2664,6 +2999,7 @@
                 selectedSessionId = ids.includes(data.current) ? data.current : ids[0];
             }
             updateSessionSelection(false);
+            applyAgentBadges();
         }
 
         function updateSessionSelection(scroll = true) {
@@ -2726,7 +3062,7 @@
                 e.preventDefault();
                 e.stopPropagation();
                 // Not over another dialog (Text Input, viewers, ...)
-                if (!open && document.querySelector('.modal-overlay.visible, .file-viewer-overlay.visible, .video-player-overlay.visible, .image-viewer-overlay.visible')) return;
+                if (!open && document.querySelector('.panel-overlay.visible, .modal-overlay.visible, .file-viewer-overlay.visible, .video-player-overlay.visible, .image-viewer-overlay.visible')) return;
                 if (open) closeSessions(); else openSessions();
                 return;
             }
@@ -2868,6 +3204,417 @@
                 sessionsGrid.querySelectorAll('.session-screen').forEach(layoutSessionScreen);
             }
         });
+
+        // ========================================
+        // Claude Code sessions: warn when one has stopped
+        // ========================================
+        const agentAlert = document.getElementById('agentAlert');
+        const AGENT_POLL_MS = 3000;
+        let agentStatus = new Map();  // tmux window id -> {label, idle, stopped}
+
+        function formatIdle(seconds) {
+            if (seconds < 60) return `${seconds}s`;
+            if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+            return `${Math.floor(seconds / 3600)}h${Math.floor((seconds % 3600) / 60)}m`;
+        }
+
+        function renderClaudeStatus(agents) {
+            agentStatus = new Map(agents.map(a => [a.window, a]));
+            const stopped = agents.filter(a => a.stopped);
+            if (stopped.length) {
+                agentAlert.textContent = '\u26a0 Claude stopped: ' +
+                    stopped.map(a => `${a.label} (${formatIdle(a.idle)})`).join(', ');
+            }
+            agentAlert.classList.toggle('visible', stopped.length > 0);
+            applyAgentBadges();
+        }
+
+        // Mark the cards of the tmux overview
+        function applyAgentBadges() {
+            sessionsGrid.querySelectorAll('.session-card').forEach(card => {
+                const badge = card.querySelector('.agent-badge');
+                const agent = agentStatus.get(card.dataset.id);
+                badge.className = 'agent-badge' + (agent ? (agent.stopped ? ' stopped' : ' working') : '');
+                badge.textContent = agent
+                    ? (agent.stopped ? `\u25a0 stopped ${formatIdle(agent.idle)}` : '\u25cf working')
+                    : '';
+                card.classList.toggle('agent-stopped', !!(agent && agent.stopped));
+            });
+        }
+
+        agentAlert.addEventListener('click', openSessions);
+        setInterval(() => {
+            if (document.visibilityState === 'visible') sendControl({ cmd: 'claude_status' });
+        }, AGENT_POLL_MS);
+
+        // ========================================
+        // Log: scrollback as selectable text + agent log (claudelog)
+        // ========================================
+        const logOverlay = document.getElementById('logOverlay');
+        const logText = document.getElementById('logText');
+        const logAgent = document.getElementById('logAgent');
+        const logMessage = document.getElementById('logMessage');
+        const logTitle = document.getElementById('logTitle');
+        const logTabTerminal = document.getElementById('logTabTerminal');
+        const logTabAgent = document.getElementById('logTabAgent');
+        const logCopyBtn = document.getElementById('logCopyBtn');
+        const logWrapBtn = document.getElementById('logWrapBtn');
+        let logTab = 'terminal';
+
+        // The agent log is loaded in an iframe, which cannot add ?token= to its
+        // requests; a cookie limited to that path carries the token instead.
+        document.cookie = `nagi_token=${encodeURIComponent(window.NAGI_TOKEN || '')}; path=/claudelog; SameSite=Strict`;
+
+        // Everything xterm.js still has, for terminals that are not in tmux
+        function getTerminalBufferText() {
+            if (!term) return '';
+            const buffer = term.buffer.active;
+            const lines = [];
+            for (let i = 0; i < buffer.length; i++) {
+                const line = buffer.getLine(i);
+                if (!line) continue;
+                const text = line.translateToString(true);
+                // Re-join lines that were only wrapped by the terminal width
+                if (line.isWrapped && lines.length) lines[lines.length - 1] += text;
+                else lines.push(text);
+            }
+            return lines.join('\n').replace(/\n+$/, '');
+        }
+
+        function renderLogText(msg) {
+            if (!logOverlay.classList.contains('visible')) return;
+            if (msg.ok) {
+                logTitle.textContent = msg.title;
+                logText.innerHTML = ansiToHtml(msg.text.replace(/\n+$/, ''));
+            } else {
+                // Not in tmux: show what the terminal itself remembers
+                logTitle.textContent = 'Terminal';
+                logText.textContent = getTerminalBufferText();
+            }
+            // Newest output is at the bottom, like the terminal
+            logText.scrollTop = logText.scrollHeight;
+        }
+
+        function showLogMessage(html) {
+            logMessage.innerHTML = html;
+            logMessage.style.display = html ? 'block' : 'none';
+        }
+
+        function renderAgentLog(msg) {
+            if (!logOverlay.classList.contains('visible') || logTab !== 'agent') return;
+            if (!msg.available) {
+                logAgent.style.display = 'none';
+                showLogMessage('The agent log viewer (claudelog) is not installed.<br>' +
+                    'Install it into Nagi\'s Python environment and restart Nagi:<br>' +
+                    '<code>pip install git+https://github.com/shi3z/agent_logviewer</code>');
+                return;
+            }
+            showLogMessage('');
+            // With a session: open it directly. Without: the viewer's own list.
+            const hash = msg.session ? `#s=${encodeURIComponent(msg.session)}` : '';
+            logAgent.dataset.toEnd = msg.session ? '1' : '';
+            logAgent.src = `${msg.prefix}/?t=${Date.now()}${hash}`;
+            logAgent.style.display = 'block';
+            logTitle.textContent = msg.session ? `Agent log \u00b7 ${msg.cwd}` : 'Agent log';
+        }
+
+        // A session opens at its first prompt; jump to the newest entries instead,
+        // once the viewer has rendered them (the page is same-origin).
+        logAgent.addEventListener('load', () => {
+            if (!logAgent.dataset.toEnd) return;
+            let lastHeight = 0, stable = 0, tries = 0;
+            const timer = setInterval(() => {
+                let doc;
+                try { doc = logAgent.contentDocument; } catch (e) { doc = null; }
+                if (!doc || !doc.scrollingElement || ++tries > 40) return clearInterval(timer);
+                const height = doc.scrollingElement.scrollHeight;
+                stable = (height === lastHeight && height > logAgent.clientHeight) ? stable + 1 : 0;
+                lastHeight = height;
+                if (stable >= 2) {
+                    doc.scrollingElement.scrollTop = height;
+                    clearInterval(timer);
+                }
+            }, 250);
+        });
+
+        function setLogTab(tab) {
+            logTab = tab;
+            logTabTerminal.classList.toggle('active', tab === 'terminal');
+            logTabAgent.classList.toggle('active', tab === 'agent');
+            logText.style.display = tab === 'terminal' ? 'block' : 'none';
+            logCopyBtn.style.display = tab === 'terminal' ? '' : 'none';
+            logWrapBtn.style.display = tab === 'terminal' ? '' : 'none';
+            showLogMessage('');
+            if (tab === 'terminal') {
+                logAgent.style.display = 'none';
+                if (!sendControl({ cmd: 'tmux_history' })) renderLogText({ ok: false });
+            } else {
+                showLogMessage('Loading the agent log...');
+                if (!sendControl({ cmd: 'agent_log' })) showLogMessage('Not connected');
+            }
+        }
+
+        function openLog() {
+            logText.textContent = '';
+            logOverlay.classList.add('visible');
+            // So Ctrl/Cmd+C copies the selected text instead of going to the terminal
+            if (document.activeElement) document.activeElement.blur();
+            setLogTab('terminal');
+        }
+
+        function closeLog() {
+            logOverlay.classList.remove('visible');
+            logAgent.src = 'about:blank';
+            logAgent.style.display = 'none';
+            logText.textContent = '';
+            if (term) term.focus();
+        }
+
+        // Works without HTTPS too (navigator.clipboard needs a secure context)
+        async function copyText(text) {
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                } catch (e) { /* fall through */ }
+            }
+            const area = document.createElement('textarea');
+            area.value = text;
+            area.setAttribute('readonly', '');
+            area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+            document.body.appendChild(area);
+            area.select();
+            area.setSelectionRange(0, text.length);
+            let ok = false;
+            try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+            area.remove();
+            return ok;
+        }
+
+        logCopyBtn.addEventListener('click', async () => {
+            // The selection if there is one inside the log, otherwise everything
+            const selection = window.getSelection();
+            let text = '';
+            if (selection && !selection.isCollapsed && logText.contains(selection.anchorNode)) {
+                text = selection.toString();
+            }
+            const all = !text;
+            if (all) text = logText.textContent;
+            const ok = await copyText(text);
+            logCopyBtn.textContent = ok ? (all ? 'Copied all' : 'Copied') : 'Failed';
+            setTimeout(() => { logCopyBtn.textContent = 'Copy'; }, 1500);
+        });
+        // Tapping the button must not clear the selection it is about to copy
+        logCopyBtn.addEventListener('pointerdown', (e) => e.preventDefault());
+        logCopyBtn.addEventListener('mousedown', (e) => e.preventDefault());
+        logWrapBtn.addEventListener('click', () => {
+            const nowrap = logText.classList.toggle('nowrap');
+            logWrapBtn.classList.toggle('active', !nowrap);
+        });
+        logWrapBtn.classList.add('active');
+        document.getElementById('logBtn').addEventListener('click', openLog);
+        document.getElementById('logCloseBtn').addEventListener('click', closeLog);
+        document.getElementById('logRefreshBtn').addEventListener('click', () => setLogTab(logTab));
+        logTabTerminal.addEventListener('click', () => setLogTab('terminal'));
+        logTabAgent.addEventListener('click', () => setLogTab('agent'));
+
+        // ========================================
+        // System monitor
+        // ========================================
+        const monitorOverlay = document.getElementById('monitorOverlay');
+        const monitorGrid = document.getElementById('monitorGrid');
+        const MONITOR_POLL_MS = 1000;
+        const MONITOR_HISTORY = 120;  // samples kept per graph
+        let monitorTimer = null;
+        const monitorHistory = {};    // series key -> numbers
+        const monitorCards = {};      // card key -> element
+
+        function formatBytes(bytes, perSecond = false) {
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            let value = bytes, unit = 0;
+            while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+            return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}${perSecond ? '/s' : ''}`;
+        }
+
+        function pushHistory(key, value) {
+            const list = monitorHistory[key] || (monitorHistory[key] = []);
+            list.push(value);
+            if (list.length > MONITOR_HISTORY) list.shift();
+            return list;
+        }
+
+        function getMonitorCard(key, order) {
+            let card = monitorCards[key];
+            if (!card) {
+                card = document.createElement('div');
+                card.className = 'monitor-card';
+                card.style.order = order;
+                card.innerHTML = '<div class="head"><span class="label"></span><span class="value"></span></div>' +
+                    '<canvas></canvas><div class="extra"></div><div class="sub"></div>';
+                monitorCards[key] = card;
+                monitorGrid.appendChild(card);
+            }
+            return card;
+        }
+
+        // Line graph of one or more series; newest sample at the right edge
+        function drawGraph(canvas, series, max) {
+            const ratio = window.devicePixelRatio || 1;
+            const width = canvas.clientWidth, height = canvas.clientHeight;
+            if (!width || !height) return;
+            if (canvas.width !== Math.round(width * ratio)) {
+                canvas.width = Math.round(width * ratio);
+                canvas.height = Math.round(height * ratio);
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+            ctx.clearRect(0, 0, width, height);
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+            ctx.lineWidth = 1;
+            for (let i = 1; i < 4; i++) {
+                const y = Math.round(height * i / 4) + 0.5;
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+            }
+
+            const step = width / (MONITOR_HISTORY - 1);
+            series.forEach(({ data, color, fill }) => {
+                if (!data.length) return;
+                const x0 = width - (data.length - 1) * step;
+                const yOf = (v) => height - 2 - Math.min(1, Math.max(0, v / max)) * (height - 4);
+                ctx.beginPath();
+                data.forEach((v, i) => {
+                    const x = x0 + i * step;
+                    if (i === 0) ctx.moveTo(x, yOf(v)); else ctx.lineTo(x, yOf(v));
+                });
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.6;
+                ctx.lineJoin = 'round';
+                ctx.stroke();
+                if (fill) {
+                    ctx.lineTo(width, height);
+                    ctx.lineTo(x0, height);
+                    ctx.closePath();
+                    ctx.globalAlpha = 0.18;
+                    ctx.fillStyle = color;
+                    ctx.fill();
+                    ctx.globalAlpha = 1;
+                }
+            });
+        }
+
+        function setMonitorCard(key, order, label, value, sub, series, max) {
+            const card = getMonitorCard(key, order);
+            card.querySelector('.label').textContent = label;
+            card.querySelector('.value').textContent = value;
+            card.querySelector('.sub').innerHTML = sub;
+            drawGraph(card.querySelector('canvas'), series, max);
+            return card;
+        }
+
+        function renderMonitor(data) {
+            if (!monitorOverlay.classList.contains('visible')) return;
+            const loading = monitorGrid.querySelector('.sessions-empty');
+            if (loading) loading.remove();
+            const load = data.load ? ` \u00b7 load ${data.load.map(v => v.toFixed(2)).join(' ')}` : '';
+            document.getElementById('monitorTitle').textContent = `${data.host}${load}`;
+
+            if (data.cpu) {
+                const history = pushHistory('cpu', data.cpu.total);
+                const card = setMonitorCard('cpu', 1, `CPU \u00b7 ${data.cpu.cores.length} cores`,
+                    `${Math.round(data.cpu.total)}%`, '', [{ data: history, color: '#4fc3f7', fill: true }], 100);
+                // One bar per core
+                let cores = card.querySelector('.monitor-cores');
+                if (!cores) {
+                    cores = document.createElement('div');
+                    cores.className = 'monitor-cores';
+                    card.querySelector('.extra').appendChild(cores);
+                }
+                if (cores.children.length !== data.cpu.cores.length) {
+                    cores.innerHTML = data.cpu.cores.map(() => '<span></span>').join('');
+                }
+                data.cpu.cores.forEach((usage, i) => {
+                    cores.children[i].style.height = Math.max(4, usage) + '%';
+                    cores.children[i].style.background = usage > 85 ? '#e53935' : '#4fc3f7';
+                });
+            }
+
+            if (data.memory) {
+                const m = data.memory;
+                const percent = m.total ? 100 * m.used / m.total : 0;
+                const swap = m.swap_total ? `swap ${formatBytes(m.swap_used)} / ${formatBytes(m.swap_total)}` : 'no swap';
+                setMonitorCard('memory', 2, 'Memory', `${Math.round(percent)}%`,
+                    `${formatBytes(m.used)} / ${formatBytes(m.total)} \u00b7 ${swap}`,
+                    [{ data: pushHistory('memory', percent), color: '#ba68c8', fill: true }], 100);
+            }
+
+            (data.gpus || []).forEach((gpu, i) => {
+                const util = gpu.util ?? 0;
+                const memPercent = gpu.mem_total ? 100 * (gpu.mem_used || 0) / gpu.mem_total : 0;
+                const details = [`<b style="color:#ffb74d">VRAM</b> ${formatBytes((gpu.mem_used || 0) * 1048576)} / ${formatBytes((gpu.mem_total || 0) * 1048576)} (${Math.round(memPercent)}%)`];
+                if (gpu.temp != null) details.push(`${Math.round(gpu.temp)}\u00b0C`);
+                if (gpu.power != null) details.push(`${Math.round(gpu.power)} W`);
+                setMonitorCard(`gpu${gpu.index}`, 3 + i, `GPU ${gpu.index} \u00b7 ${gpu.name}`, `${Math.round(util)}%`,
+                    details.join(' \u00b7 '),
+                    [{ data: pushHistory(`gpu${gpu.index}`, util), color: '#81c784', fill: true },
+                     { data: pushHistory(`gpumem${gpu.index}`, memPercent), color: '#ffb74d' }], 100);
+            });
+
+            if (data.network) {
+                const rx = pushHistory('rx', data.network.rx);
+                const tx = pushHistory('tx', data.network.tx);
+                // Scale to the largest recent value (at least 100 KB/s)
+                const max = Math.max(102400, ...rx, ...tx) * 1.1;
+                setMonitorCard('network', 20, 'Network', formatBytes(data.network.rx + data.network.tx, true),
+                    `<b style="color:#4dd0e1">\u2193</b> ${formatBytes(data.network.rx, true)} \u00b7 ` +
+                    `<b style="color:#f06292">\u2191</b> ${formatBytes(data.network.tx, true)} \u00b7 scale ${formatBytes(max, true)}`,
+                    [{ data: rx, color: '#4dd0e1', fill: true }, { data: tx, color: '#f06292' }], max);
+            }
+
+            if (data.disks && data.disks.length) {
+                const card = getMonitorCard('disks', 30);
+                card.querySelector('.label').textContent = 'Disk';
+                card.querySelector('canvas').style.display = 'none';
+                card.querySelector('.extra').innerHTML = data.disks.map(d => {
+                    const percent = 100 * d.used / d.total;
+                    const level = percent >= 90 ? 'full' : (percent >= 75 ? 'warn' : '');
+                    return `<div class="monitor-disk ${level}"><div class="row"><span>${escapeHtml(d.mount)}</span>` +
+                        `<span>${formatBytes(d.used)} / ${formatBytes(d.total)} (${Math.round(percent)}%)</span></div>` +
+                        `<div class="bar"><div style="width:${percent.toFixed(1)}%"></div></div></div>`;
+                }).join('');
+            }
+        }
+
+        function openMonitor() {
+            monitorOverlay.classList.add('visible');
+            if (!Object.keys(monitorCards).length) {
+                monitorGrid.innerHTML = '<div class="sessions-empty">Loading...</div>';
+            }
+            sendControl({ cmd: 'system_stats' });
+            clearInterval(monitorTimer);
+            monitorTimer = setInterval(() => sendControl({ cmd: 'system_stats' }), MONITOR_POLL_MS);
+        }
+
+        function closeMonitor() {
+            clearInterval(monitorTimer);
+            monitorTimer = null;
+            monitorOverlay.classList.remove('visible');
+            if (term) term.focus();
+        }
+
+        document.getElementById('monitorBtn').addEventListener('click', openMonitor);
+        document.getElementById('monitorCloseBtn').addEventListener('click', closeMonitor);
+
+        // Esc closes the log / monitor panels
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            const logOpen = logOverlay.classList.contains('visible');
+            const monitorOpen = monitorOverlay.classList.contains('visible');
+            if (!logOpen && !monitorOpen) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (logOpen) closeLog(); else closeMonitor();
+        }, true);
 
         // ----- Upload helper (raw body POST to /api/upload) -----
         // options: { dir, unique, onProgress(fraction) }; resolves to {path, name, size}
