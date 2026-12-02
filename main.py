@@ -161,9 +161,59 @@ def is_user_allowed(user_info: dict) -> bool:
 app = FastAPI(title="Nagi")
 
 # Version check for auto-update
-CURRENT_VERSION = "1.2.0"  # Should match package.json
+FALLBACK_VERSION = "1.3.0"  # Used only when package.json cannot be read
+
+def read_current_version() -> str:
+    """Read the version from package.json (next to main.py, or one level up in the npm package)."""
+    for path in (BASE_DIR / "package.json", BASE_DIR.parent / "package.json"):
+        try:
+            data = json.loads(path.read_text())
+            if data.get("name") == "nagi-terminal" and data.get("version"):
+                return str(data["version"])
+        except Exception:
+            continue
+    return FALLBACK_VERSION
+
+CURRENT_VERSION = read_current_version()
+
+# How this copy was installed decides where updates come from:
+#   "script": install.sh (curl | bash) -> GitHub, updated by re-running install.sh
+#   "npm":    npm install -g           -> npm registry, updated by npm
+INSTALL_MARKER = BASE_DIR / ".nagi-installer"
+INSTALL_MODE = "script" if INSTALL_MARKER.exists() else "npm"
+GITHUB_VERSION_URL = "https://raw.githubusercontent.com/shi3z/nagi/main/package.json"
+
 connected_clients: set[WebSocket] = set()
 latest_version_info: dict = {"version": CURRENT_VERSION, "has_update": False}
+
+def parse_version(version: str) -> tuple:
+    """'1.2.10' -> (1, 2, 10) for comparison."""
+    return tuple(int(n) for n in re.findall(r"\d+", version)[:3])
+
+def fetch_github_version() -> str:
+    """Read the version of the latest code on GitHub."""
+    import urllib.request
+    request = urllib.request.Request(GITHUB_VERSION_URL, headers={"User-Agent": "nagi"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return str(json.loads(response.read().decode())["version"])
+
+async def check_latest_version():
+    """Check for a new version from the source this copy was installed from."""
+    if INSTALL_MODE == "script":
+        await check_github_version()
+    else:
+        await check_npm_version()
+
+async def check_github_version():
+    """Check GitHub for a newer version (any newer x.y.z counts)."""
+    try:
+        latest = await asyncio.to_thread(fetch_github_version)
+        if parse_version(latest) > parse_version(CURRENT_VERSION):
+            latest_version_info["version"] = latest
+            latest_version_info["has_update"] = True
+            await broadcast_update_available(latest)
+    except Exception as e:
+        logger.debug(f"Version check failed: {e}")
 
 async def check_npm_version():
     """Check npm registry for new version."""
@@ -197,14 +247,26 @@ async def broadcast_update_available(new_version: str):
             connected_clients.discard(client)
 
 async def perform_update():
-    """Perform npm global update and restart."""
+    """Update this installation (install.sh or npm) and restart."""
     try:
-        proc = await asyncio.create_subprocess_exec(
-            "npm", "update", "-g", "nagi-terminal",
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE
-        )
-        stdout, stderr = await proc.communicate()
+        if INSTALL_MODE == "script":
+            # Re-run the installer on this directory: fetches the latest code
+            # and refreshes the Python dependencies
+            proc = await asyncio.create_subprocess_exec(
+                "bash", str(BASE_DIR / "install.sh"),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                env={**os.environ, "NAGI_DIR": str(BASE_DIR), "NAGI_NO_LAUNCHER": "1"}
+            )
+            stdout, _ = await proc.communicate()
+            stderr = stdout[-2000:]
+        else:
+            proc = await asyncio.create_subprocess_exec(
+                "npm", "update", "-g", "nagi-terminal",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE
+            )
+            stdout, stderr = await proc.communicate()
         if proc.returncode == 0:
             # Schedule restart after response is sent
             asyncio.create_task(restart_server())
@@ -226,10 +288,10 @@ async def start_version_checker():
     """Start periodic version check."""
     async def version_check_loop():
         await asyncio.sleep(10)  # Initial check after 10 seconds
-        await check_npm_version()
+        await check_latest_version()
         while True:
             await asyncio.sleep(86400)  # Check once per day
-            await check_npm_version()
+            await check_latest_version()
     asyncio.create_task(version_check_loop())
 
 # Serve static files
@@ -250,6 +312,7 @@ IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp', '.
 MAX_FILE_SIZE = 2 * 1024 * 1024  # 2MB for text files
 MAX_UPLOAD_SIZE = 2 * 1024 * 1024 * 1024  # 2GB per uploaded file
 UPLOAD_TMP_DIR = Path("/tmp")  # where prompt images are stored
+MAX_PROMPT_IMAGES_LISTED = 200
 
 
 def verify_auth_with_request(token: str, request: Request) -> tuple[bool, Optional[dict]]:
@@ -442,6 +505,41 @@ async def upload_file(
 
     logger.info(f"Uploaded: {file_path} ({size} bytes)")
     return {"path": str(file_path), "name": file_path.name, "size": size}
+
+
+# Names generated by /api/upload?unique=true, e.g. nagi-20261202-123044-e160.png
+PROMPT_IMAGE_RE = re.compile(r"nagi-\d{8}-\d{6}-[0-9a-f]{4}\.[a-z0-9]{1,8}")
+
+
+@app.get("/api/uploads")
+async def list_prompt_images(request: Request, token: str = Query(None)):
+    """List images previously uploaded for the prompt (newest first)."""
+    is_valid, _ = verify_auth_with_request(token, request)
+    if not is_valid:
+        return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+
+    items = []
+    try:
+        for item in UPLOAD_TMP_DIR.iterdir():
+            if not PROMPT_IMAGE_RE.fullmatch(item.name):
+                continue
+            if item.suffix.lower() not in IMAGE_EXTENSIONS:
+                continue
+            try:
+                stat = item.stat()
+            except OSError:
+                continue
+            items.append({
+                "path": str(item),
+                "name": item.name,
+                "size": stat.st_size,
+                "modified": stat.st_mtime
+            })
+    except OSError:
+        pass
+
+    items.sort(key=lambda x: x["modified"], reverse=True)
+    return {"items": items[:MAX_PROMPT_IMAGES_LISTED]}
 
 
 @app.get("/api/video")

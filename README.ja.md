@@ -37,7 +37,17 @@ tmuxやClaude Codeなどのフルスクリーンアプリケーションに対�
 
 ## インストール
 
-### npm (推奨)
+### ワンライナー (推奨)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/shi3z/nagi/main/install.sh | bash
+```
+
+Python 3.10以上(または [uv](https://docs.astral.sh/uv/))と、git か curl が必要です。`~/.nagi/app` にインストールされ、`~/.local/bin` に `nagi` コマンドが作られます。npm は不要です。
+
+アップデートは、新しいバージョンが出たときにブラウザに表示されるバナーの **Update** を押すか、同じコマンドをもう一度実行します。
+
+### npm
 
 ```bash
 npm install -g nagi-terminal
@@ -53,7 +63,7 @@ uv sync
 
 ## 使い方
 
-### npm版
+### ワンライナー版 / npm版
 
 ```bash
 nagi

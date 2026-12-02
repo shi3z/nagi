@@ -13,3 +13,4 @@ build/
 .claude/
 node_modules/
 package-lock.json
+.nagi-installer

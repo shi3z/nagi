@@ -39,7 +39,17 @@ Click the **Files** button (top-right) to open the side panel file browser.
 
 ## Installation
 
-### npm (Recommended)
+### One-line install (Recommended)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/shi3z/nagi/main/install.sh | bash
+```
+
+Requires Python 3.10+ (or [uv](https://docs.astral.sh/uv/)) and git or curl. Installs into `~/.nagi/app` and creates the `nagi` command in `~/.local/bin`. No npm needed.
+
+To update, press **Update** in the banner shown in the browser when a new version is available, or run the same command again.
+
+### npm
 
 ```bash
 npm install -g nagi-terminal
@@ -55,7 +65,7 @@ uv sync
 
 ## Usage
 
-### npm
+### One-line install / npm
 
 ```bash
 nagi

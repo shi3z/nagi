@@ -764,21 +764,14 @@
         }
 
         .text-history-item .text {
-            flex: 1;
-            min-width: 0;
             padding: 10px 12px;
             font-size: 13px;
             color: #eee;
-            cursor: pointer;
             white-space: pre-wrap;
             word-break: break-all;
             line-height: 1.3;
             max-height: calc(3.9em + 20px);  /* 3 lines + padding */
             overflow: hidden;
-        }
-
-        .text-history-item .text:active {
-            background: #0f3460;
         }
 
         .text-history-item .del {
@@ -788,6 +781,154 @@
             font-size: 18px;
             padding: 8px 12px;
             cursor: pointer;
+        }
+
+        /* Thumbnails of prompt images */
+        .thumb-strip {
+            display: none;
+            gap: 6px;
+            margin-top: 8px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .thumb-strip.visible {
+            display: flex;
+        }
+
+        .thumb {
+            flex: 0 0 auto;
+            width: 56px;
+            height: 56px;
+            object-fit: cover;
+            border-radius: 6px;
+            border: 1px solid #0f3460;
+            background: #000;
+            cursor: pointer;
+        }
+
+        .text-history-item .body {
+            flex: 1;
+            min-width: 0;
+            cursor: pointer;
+        }
+
+        .text-history-item .body:active {
+            background: #0f3460;
+        }
+
+        .text-history-item .thumbs {
+            display: flex;
+            gap: 4px;
+            padding: 0 12px 8px;
+            overflow: hidden;
+        }
+
+        .text-history-item .thumbs .thumb {
+            width: 40px;
+            height: 40px;
+        }
+
+        .image-picker {
+            max-width: 560px;
+            display: flex;
+            flex-direction: column;
+            max-height: 85vh;
+        }
+
+        .image-picker-hint {
+            font-size: 12px;
+            color: #888;
+            margin: -8px 0 10px;
+        }
+
+        .image-grid {
+            flex: 1;
+            min-height: 80px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+            gap: 6px;
+        }
+
+        .image-grid .cell {
+            position: relative;
+            aspect-ratio: 1;
+            border-radius: 6px;
+            overflow: hidden;
+            border: 1px solid #0f3460;
+            background: #000;
+            cursor: pointer;
+        }
+
+        .image-grid .cell img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .image-grid .cell .zoom {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 28px;
+            height: 28px;
+            border: none;
+            border-radius: 14px;
+            background: rgba(0,0,0,0.6);
+            color: #fff;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .image-grid .cell .when {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            padding: 2px 4px;
+            font-size: 10px;
+            color: #fff;
+            background: rgba(0,0,0,0.55);
+            text-align: center;
+        }
+
+        .image-grid-empty {
+            grid-column: 1 / -1;
+            padding: 24px 8px;
+            text-align: center;
+            font-size: 12px;
+            color: #888;
+        }
+
+        .image-toast {
+            display: none;
+            position: fixed;
+            right: 8px;
+            top: 52px;
+            z-index: 498;
+            align-items: center;
+            gap: 8px;
+            max-width: calc(100% - 16px);
+            padding: 6px 10px 6px 6px;
+            border-radius: 8px;
+            border: 1px solid var(--nagi-accent);
+            background: var(--nagi-panel);
+            color: #eee;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .image-toast.visible {
+            display: flex;
+        }
+
+        .image-toast span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         .text-history-empty {
@@ -1268,6 +1409,7 @@
         <div class="modal">
             <h3>Text Input</h3>
             <textarea id="textInput" placeholder="Type or paste text here..."></textarea>
+            <div class="thumb-strip" id="textThumbs"></div>
             <div class="text-status" id="textStatus"></div>
             <div class="text-history" id="textHistory"></div>
             <div class="modal-buttons">
@@ -1279,6 +1421,23 @@
             </div>
         </div>
     </div>
+
+    <!-- Image picker: upload a new image or reuse a previously uploaded one -->
+    <div class="modal-overlay" id="imageModal">
+        <div class="modal image-picker">
+            <h3>Images</h3>
+            <div class="image-picker-hint">Tap an image to insert its path. You can also paste an image.</div>
+            <div class="image-grid" id="imageGrid"></div>
+            <div class="text-status" id="imageModalStatus"></div>
+            <div class="modal-buttons">
+                <button class="modal-btn cancel" id="imageModalClose">Close</button>
+                <button class="modal-btn send" id="imageModalUpload">Upload new</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Shown briefly after an image path is typed into the terminal -->
+    <div class="image-toast" id="imageToast"><img class="thumb" alt=""><span></span></div>
 
     <!-- Hidden picker for images attached to the prompt (stored in /tmp) -->
     <input type="file" id="imageUploadInput" accept="image/*" multiple style="display:none">
@@ -1369,7 +1528,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/rust.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/typescript.min.js"></script>
     <script>
-        const NAGI_VERSION = '1.2.0';
+        const NAGI_VERSION = '1.3.0';
         console.log(`Nagi Terminal v${NAGI_VERSION}`);
 
         const debugEl = document.getElementById('debug');
@@ -2175,10 +2334,13 @@
         let prevStatusText = '';
 
         function showImageStatus(msg, isError = false) {
-            if (imageUploadTarget === 'text') {
-                textStatus.textContent = msg;
-                textStatus.classList.toggle('error', isError);
-                textStatus.classList.toggle('visible', !!msg);
+            // Report inside whichever dialog is open, otherwise in the status bar
+            const box = imageModal.classList.contains('visible') ? imageModalStatus
+                : (imageUploadTarget === 'text' ? textStatus : null);
+            if (box) {
+                box.textContent = msg;
+                box.classList.toggle('error', isError);
+                box.classList.toggle('visible', !!msg);
             } else {
                 // Borrow the status bar; put the previous text back afterwards
                 if (statusRestoreTimer) {
@@ -2224,15 +2386,8 @@
                     });
                     paths.push(result.path);
                 }
-                // Trailing space so the user can keep typing after the path
-                const text = paths.join(' ') + ' ';
-                if (target === 'text') {
-                    insertIntoTextInput(text);
-                    textInput.focus();
-                } else {
-                    send(text);
-                }
                 showImageStatus('');
+                insertImagePaths(paths, target);
             } catch (e) {
                 console.error('Image upload failed:', e);
                 showImageStatus(`Image upload failed: ${e.message}`, true);
@@ -2242,28 +2397,197 @@
             }
         }
 
-        imageUploadBtn.addEventListener('click', () => {
-            imageUploadTarget = 'terminal';
-            imageUploadInput.click();
+        // Write image paths to the terminal command line or the Text Input box
+        function insertImagePaths(paths, target) {
+            // Trailing space so the user can keep typing after the path
+            const text = paths.join(' ') + ' ';
+            closeImageModal();
+            if (target === 'text') {
+                insertIntoTextInput(text);
+                updateTextThumbs();
+                textInput.focus();
+            } else {
+                send(text);
+                showImageToast(paths);
+            }
+        }
+
+        // ----- Thumbnails -----
+        const PROMPT_IMAGE_PATH_RE = /\/tmp\/nagi-\d{8}-\d{6}-[0-9a-f]{4}\.[a-z0-9]+/g;
+
+        function imageUrl(path) {
+            const token = window.NAGI_TOKEN || '';
+            return `/api/image?token=${encodeURIComponent(token)}&path=${encodeURIComponent(path)}`;
+        }
+
+        function findImagePaths(text) {
+            return Array.from(new Set(text.match(PROMPT_IMAGE_PATH_RE) || []));
+        }
+
+        // viewOnTap: tapping the thumbnail opens the full-size viewer
+        function createThumb(path, viewOnTap = true) {
+            const img = document.createElement('img');
+            img.className = 'thumb';
+            img.loading = 'lazy';
+            img.alt = '';
+            img.src = imageUrl(path);
+            // The file may be gone (/tmp is cleaned up by the OS)
+            img.addEventListener('error', () => img.remove());
+            if (viewOnTap) {
+                img.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openImageViewer(path, path.split('/').pop());
+                });
+            }
+            return img;
+        }
+
+        // Thumbnails of the images referenced in the Text Input box
+        const textThumbs = document.getElementById('textThumbs');
+        let textThumbPaths = '';
+        function updateTextThumbs() {
+            const paths = findImagePaths(textInput.value);
+            if (paths.join('\n') === textThumbPaths) return;
+            textThumbPaths = paths.join('\n');
+            textThumbs.innerHTML = '';
+            paths.forEach(p => textThumbs.appendChild(createThumb(p)));
+            textThumbs.classList.toggle('visible', paths.length > 0);
+        }
+        textInput.addEventListener('input', updateTextThumbs);
+
+        // Small confirmation after a path was typed into the terminal
+        const imageToast = document.getElementById('imageToast');
+        let imageToastTimer = null;
+        let imageToastPath = null;
+        function showImageToast(paths) {
+            imageToastPath = paths[paths.length - 1];
+            imageToast.querySelector('img').src = imageUrl(imageToastPath);
+            imageToast.querySelector('span').textContent =
+                paths.length > 1 ? `${paths.length} images` : imageToastPath.split('/').pop();
+            imageToast.classList.add('visible');
+            clearTimeout(imageToastTimer);
+            imageToastTimer = setTimeout(() => imageToast.classList.remove('visible'), 4000);
+        }
+        imageToast.addEventListener('click', () => {
+            imageToast.classList.remove('visible');
+            if (imageToastPath) openImageViewer(imageToastPath, imageToastPath.split('/').pop());
         });
-        textImageBtn.addEventListener('click', () => {
-            imageUploadTarget = 'text';
-            imageUploadInput.click();
+
+        // ----- Image picker (new upload or a previously uploaded image) -----
+        const imageModal = document.getElementById('imageModal');
+        const imageGrid = document.getElementById('imageGrid');
+        const imageModalStatus = document.getElementById('imageModalStatus');
+
+        function formatImageTime(epochSeconds) {
+            const d = new Date(epochSeconds * 1000);
+            const pad = (n) => String(n).padStart(2, '0');
+            const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            return d.toDateString() === new Date().toDateString()
+                ? time : `${d.getMonth() + 1}/${d.getDate()} ${time}`;
+        }
+
+        function setImageGridMessage(msg) {
+            imageGrid.innerHTML = '';
+            const div = document.createElement('div');
+            div.className = 'image-grid-empty';
+            div.textContent = msg;
+            imageGrid.appendChild(div);
+        }
+
+        async function loadImageGrid() {
+            setImageGridMessage('Loading...');
+            try {
+                const token = window.NAGI_TOKEN || '';
+                const response = await fetch(`/api/uploads?token=${encodeURIComponent(token)}`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json();
+                if (!data.items.length) {
+                    setImageGridMessage('No uploaded images yet');
+                    return;
+                }
+                imageGrid.innerHTML = '';
+                data.items.forEach(item => {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+
+                    const img = document.createElement('img');
+                    img.loading = 'lazy';
+                    img.alt = item.name;
+                    img.src = imageUrl(item.path);
+                    img.addEventListener('error', () => cell.remove());
+
+                    const when = document.createElement('div');
+                    when.className = 'when';
+                    when.textContent = formatImageTime(item.modified);
+
+                    const zoom = document.createElement('button');
+                    zoom.className = 'zoom';
+                    zoom.textContent = '\u{1F50D}';
+                    zoom.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        openImageViewer(item.path, item.name);
+                    });
+
+                    cell.addEventListener('click', () => insertImagePaths([item.path], imageUploadTarget));
+                    cell.appendChild(img);
+                    cell.appendChild(when);
+                    cell.appendChild(zoom);
+                    imageGrid.appendChild(cell);
+                });
+            } catch (e) {
+                console.error('Could not load images:', e);
+                setImageGridMessage('Failed to load images');
+            }
+        }
+
+        function openImageModal(target) {
+            imageUploadTarget = target;
+            imageModalStatus.classList.remove('visible');
+            imageModal.classList.add('visible');
+            loadImageGrid();
+        }
+
+        function closeImageModal() {
+            imageModal.classList.remove('visible');
+        }
+
+        imageUploadBtn.addEventListener('click', () => openImageModal('terminal'));
+        textImageBtn.addEventListener('click', () => openImageModal('text'));
+        document.getElementById('imageModalUpload').addEventListener('click', () => imageUploadInput.click());
+        document.getElementById('imageModalClose').addEventListener('click', closeImageModal);
+        imageModal.addEventListener('click', (e) => {
+            if (e.target === imageModal) closeImageModal();
         });
         imageUploadInput.addEventListener('change', () => {
             const files = Array.from(imageUploadInput.files);
             imageUploadInput.value = '';  // allow picking the same file again
             uploadPromptImages(files, imageUploadTarget);
         });
-        // Pasting an image into the Text Input box uploads it too
-        textInput.addEventListener('paste', (e) => {
-            const files = Array.from((e.clipboardData && e.clipboardData.files) || [])
-                .filter(f => f.type.startsWith('image/'));
-            if (files.length) {
-                e.preventDefault();
-                uploadPromptImages(files, 'text');
+        // Pasting a clipboard image anywhere uploads it: the path goes into the
+        // Text Input box when it is open, otherwise into the terminal.
+        // Capture phase so the image never reaches xterm's own paste handling;
+        // plain-text pastes are left alone.
+        function getClipboardImages(e) {
+            const data = e.clipboardData;
+            if (!data) return [];
+            let files = Array.from(data.files || []);
+            if (!files.length && data.items) {
+                files = Array.from(data.items)
+                    .filter(item => item.kind === 'file')
+                    .map(item => item.getAsFile());
             }
-        });
+            return files.filter(f => f && f.type.startsWith('image/'));
+        }
+
+        document.addEventListener('paste', (e) => {
+            const files = getClipboardImages(e);
+            if (!files.length) return;
+            e.preventDefault();
+            e.stopPropagation();
+            let target = textModal.classList.contains('visible') ? 'text' : 'terminal';
+            if (imageModal.classList.contains('visible')) target = imageUploadTarget;
+            uploadPromptImages(files, target);
+        }, true);
 
         // ----- Text input history (kept in this browser's localStorage) -----
         const TEXT_HISTORY_KEY = 'nagi-text-history';
@@ -2308,14 +2632,27 @@
                 const row = document.createElement('div');
                 row.className = 'text-history-item';
 
-                const label = document.createElement('div');
-                label.className = 'text';
-                label.textContent = text;
-                label.addEventListener('click', () => {
+                const body = document.createElement('div');
+                body.className = 'body';
+                body.addEventListener('click', () => {
                     textInput.value = text;
+                    updateTextThumbs();
                     setTextHistoryVisible(false);
                     textInput.focus();
                 });
+
+                const label = document.createElement('div');
+                label.className = 'text';
+                label.textContent = text;
+                body.appendChild(label);
+
+                const paths = findImagePaths(text);
+                if (paths.length) {
+                    const thumbs = document.createElement('div');
+                    thumbs.className = 'thumbs';
+                    paths.forEach(p => thumbs.appendChild(createThumb(p)));
+                    body.appendChild(thumbs);
+                }
 
                 const del = document.createElement('button');
                 del.className = 'del';
@@ -2325,7 +2662,7 @@
                     renderTextHistory();
                 });
 
-                row.appendChild(label);
+                row.appendChild(body);
                 row.appendChild(del);
                 textHistory.appendChild(row);
             });
@@ -2346,6 +2683,7 @@
             textInput.value = '';
             setTextHistoryVisible(false);
             textStatus.classList.remove('visible');
+            updateTextThumbs();
         }
 
         // Ctrl keyboard modal
