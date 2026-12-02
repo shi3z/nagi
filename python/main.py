@@ -160,6 +160,78 @@ def is_user_allowed(user_info: dict) -> bool:
 
 app = FastAPI(title="Nagi")
 
+# Version check for auto-update
+CURRENT_VERSION = "1.2.0"  # Should match package.json
+connected_clients: set[WebSocket] = set()
+latest_version_info: dict = {"version": CURRENT_VERSION, "has_update": False}
+
+async def check_npm_version():
+    """Check npm registry for new version."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "npm", "view", "nagi-terminal", "version",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
+        )
+        stdout, _ = await proc.communicate()
+        if proc.returncode == 0:
+            npm_version = stdout.decode().strip()
+            # Compare x.y parts
+            local_xy = ".".join(CURRENT_VERSION.split(".")[:2])
+            npm_xy = ".".join(npm_version.split(".")[:2])
+            if local_xy != npm_xy:
+                latest_version_info["version"] = npm_version
+                latest_version_info["has_update"] = True
+                # Notify all connected clients
+                await broadcast_update_available(npm_version)
+    except Exception as e:
+        logger.debug(f"Version check failed: {e}")
+
+async def broadcast_update_available(new_version: str):
+    """Broadcast update notification to all connected clients."""
+    message = json.dumps({"type": "update_available", "version": new_version, "current": CURRENT_VERSION})
+    for client in list(connected_clients):
+        try:
+            await client.send_text(message)
+        except Exception:
+            connected_clients.discard(client)
+
+async def perform_update():
+    """Perform npm global update and restart."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "npm", "update", "-g", "nagi-terminal",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
+        )
+        stdout, stderr = await proc.communicate()
+        if proc.returncode == 0:
+            # Schedule restart after response is sent
+            asyncio.create_task(restart_server())
+            return {"success": True, "message": "Update completed. Restarting..."}
+        else:
+            return {"success": False, "message": stderr.decode()}
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+
+async def restart_server():
+    """Restart the server process."""
+    await asyncio.sleep(1)  # Give time for response to be sent
+    logger.info("Restarting Nagi...")
+    # Use os.execv to replace current process
+    os.execv(sys.executable, [sys.executable] + sys.argv)
+
+@app.on_event("startup")
+async def start_version_checker():
+    """Start periodic version check."""
+    async def version_check_loop():
+        await asyncio.sleep(10)  # Initial check after 10 seconds
+        await check_npm_version()
+        while True:
+            await asyncio.sleep(86400)  # Check once per day
+            await check_npm_version()
+    asyncio.create_task(version_check_loop())
+
 # Serve static files
 static_dir = BASE_DIR / "static"
 static_dir.mkdir(exist_ok=True)
@@ -176,6 +248,8 @@ TEXT_EXTENSIONS = {
 VIDEO_EXTENSIONS = {'.mp4', '.webm', '.mov', '.avi', '.mkv', '.m4v'}
 IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp', '.ico'}
 MAX_FILE_SIZE = 2 * 1024 * 1024  # 2MB for text files
+MAX_UPLOAD_SIZE = 2 * 1024 * 1024 * 1024  # 2GB per uploaded file
+UPLOAD_TMP_DIR = Path("/tmp")  # where prompt images are stored
 
 
 def verify_auth_with_request(token: str, request: Request) -> tuple[bool, Optional[dict]]:
@@ -300,6 +374,76 @@ async def get_file_content(
     }
 
 
+@app.post("/api/upload")
+async def upload_file(
+    request: Request,
+    token: str = Query(None),
+    name: str = Query(...),
+    dir: str = Query(None),
+    unique: bool = Query(False)
+):
+    """Save the raw request body as a file.
+
+    dir:    destination directory (defaults to the system temp dir, /tmp)
+    unique: generate a timestamped file name without spaces (keeps the
+            extension) so the path can be typed into a shell as-is
+    """
+    is_valid, _ = verify_auth_with_request(token, request)
+    if not is_valid:
+        return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+
+    try:
+        target_dir = Path(dir).resolve() if dir else UPLOAD_TMP_DIR
+    except Exception:
+        return JSONResponse(status_code=400, content={"error": "Invalid path"})
+
+    if not target_dir.is_dir():
+        return JSONResponse(status_code=404, content={"error": "Directory not found"})
+
+    # Strip any directory components sent by the client
+    safe_name = Path(name.replace("\\", "/")).name.replace("\x00", "")
+    if safe_name in ("", ".", ".."):
+        return JSONResponse(status_code=400, content={"error": "Invalid file name"})
+
+    if unique:
+        ext = Path(safe_name).suffix.lower()
+        if not re.fullmatch(r"\.[a-z0-9]{1,8}", ext):
+            content_type = request.headers.get("content-type", "").split(";")[0].strip()
+            ext = mimetypes.guess_extension(content_type) or ""
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        safe_name = f"nagi-{stamp}-{secrets.token_hex(2)}{ext}"
+
+    file_path = target_dir / safe_name
+    size = 0
+    try:
+        # Never overwrite: "name.ext" -> "name (1).ext"
+        counter = 1
+        while file_path.exists():
+            base = Path(safe_name)
+            file_path = target_dir / f"{base.stem} ({counter}){base.suffix}"
+            counter += 1
+
+        with open(file_path, "xb") as f:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_UPLOAD_SIZE:
+                    raise ValueError("too large")
+                f.write(chunk)
+    except ValueError:
+        file_path.unlink(missing_ok=True)
+        return JSONResponse(status_code=413, content={"error": "File too large"})
+    except PermissionError:
+        return JSONResponse(status_code=403, content={"error": "Permission denied"})
+    except Exception as e:
+        # Client disconnected mid-upload, disk full, etc.
+        file_path.unlink(missing_ok=True)
+        logger.warning(f"Upload failed: {file_path} - {e}")
+        return JSONResponse(status_code=500, content={"error": "Upload failed"})
+
+    logger.info(f"Uploaded: {file_path} ({size} bytes)")
+    return {"path": str(file_path), "name": file_path.name, "size": size}
+
+
 @app.get("/api/video")
 async def stream_video(
     request: Request,
@@ -413,6 +557,29 @@ async def get_image(
             'Cache-Control': 'max-age=3600'
         }
     )
+
+
+@app.get("/api/version")
+async def get_version(request: Request, token: str = Query(None)):
+    """Get current version and update status."""
+    is_valid, _ = verify_auth_with_request(token, request)
+    if not is_valid:
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    return JSONResponse({
+        "current": CURRENT_VERSION,
+        "latest": latest_version_info["version"],
+        "has_update": latest_version_info["has_update"]
+    })
+
+
+@app.post("/api/update")
+async def do_update(request: Request, token: str = Query(None)):
+    """Perform npm update."""
+    is_valid, _ = verify_auth_with_request(token, request)
+    if not is_valid:
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    result = await perform_update()
+    return JSONResponse(result)
 
 
 def set_winsize(fd: int, rows: int, cols: int) -> None:
@@ -531,6 +698,18 @@ async def websocket_terminal(websocket: WebSocket, token: str = Query(None)):
         user_info = None
 
     await websocket.accept()
+    connected_clients.add(websocket)
+
+    # Send current update status if available
+    if latest_version_info["has_update"]:
+        try:
+            await websocket.send_text(json.dumps({
+                "type": "update_available",
+                "version": latest_version_info["version"],
+                "current": CURRENT_VERSION
+            }))
+        except Exception:
+            pass
 
     # Create pseudo-terminal
     master_fd, slave_fd = pty.openpty()
@@ -623,6 +802,7 @@ async def websocket_terminal(websocket: WebSocket, token: str = Query(None)):
     except WebSocketDisconnect:
         pass
     finally:
+        connected_clients.discard(websocket)
         running = False
         read_task.cancel()
         try:

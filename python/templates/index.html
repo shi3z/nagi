@@ -644,6 +644,159 @@
             cursor: pointer;
         }
 
+        .filer-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .filer-upload-btn {
+            background: #0f3460;
+            color: var(--nagi-accent);
+            border: 1px solid var(--nagi-accent);
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .filer-upload-btn:disabled {
+            opacity: 0.5;
+        }
+
+        .filer-upload-status {
+            display: none;
+            padding: 6px 12px;
+            font-size: 11px;
+            color: #ccc;
+            background: var(--nagi-bg);
+            border-top: 1px solid #0f3460;
+            word-break: break-all;
+        }
+
+        .filer-upload-status.visible {
+            display: block;
+        }
+
+        .filer-upload-status.error {
+            color: var(--nagi-accent);
+        }
+
+        .filer-panel.dragover {
+            outline: 2px dashed var(--nagi-accent);
+            outline-offset: -6px;
+        }
+
+        /* Text modal: image attach + history */
+        .modal-buttons .modal-btn.tool {
+            background: #0f3460;
+            color: #fff;
+            padding: 12px 14px;
+        }
+
+        .modal-buttons .modal-btn.tool.active {
+            background: var(--nagi-accent);
+        }
+
+        .modal-buttons .spacer {
+            flex: 1;
+        }
+
+        .modal-btn:disabled {
+            opacity: 0.5;
+        }
+
+        @media (max-width: 480px) {
+            .modal-buttons {
+                gap: 6px;
+            }
+            .modal-buttons .modal-btn {
+                padding: 12px 10px;
+                flex: 1;
+            }
+            .modal-buttons .spacer {
+                display: none;
+            }
+        }
+
+        .text-status {
+            display: none;
+            margin-top: 8px;
+            font-size: 12px;
+            color: #ccc;
+            word-break: break-all;
+        }
+
+        .text-status.visible {
+            display: block;
+        }
+
+        .text-status.error {
+            color: var(--nagi-accent);
+        }
+
+        .text-history {
+            display: none;
+            margin-top: 10px;
+            max-height: 40vh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            background: var(--nagi-bg);
+        }
+
+        .text-history.visible {
+            display: block;
+        }
+
+        .text-history-item {
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid #0f3460;
+        }
+
+        .text-history-item:last-child {
+            border-bottom: none;
+        }
+
+        .text-history-item .text {
+            flex: 1;
+            min-width: 0;
+            padding: 10px 12px;
+            font-size: 13px;
+            color: #eee;
+            cursor: pointer;
+            white-space: pre-wrap;
+            word-break: break-all;
+            line-height: 1.3;
+            max-height: calc(3.9em + 20px);  /* 3 lines + padding */
+            overflow: hidden;
+        }
+
+        .text-history-item .text:active {
+            background: #0f3460;
+        }
+
+        .text-history-item .del {
+            background: none;
+            border: none;
+            color: #888;
+            font-size: 18px;
+            padding: 8px 12px;
+            cursor: pointer;
+        }
+
+        .text-history-empty {
+            padding: 14px;
+            text-align: center;
+            font-size: 12px;
+            color: #888;
+        }
+
         /* File Viewer Modal */
         .file-viewer-overlay {
             display: none;
@@ -849,11 +1002,67 @@
                 font-size: 11px;
             }
         }
+
+        /* Update notification */
+        .update-banner {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(90deg, #16213e, #1a1a2e);
+            border-bottom: 2px solid var(--nagi-accent);
+            padding: 8px 16px;
+            z-index: 2000;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .update-banner.visible {
+            display: flex;
+        }
+        .update-banner-text {
+            color: #eee;
+            font-size: 13px;
+        }
+        .update-banner-text strong {
+            color: var(--nagi-accent);
+        }
+        .update-banner-buttons {
+            display: flex;
+            gap: 8px;
+        }
+        .update-btn {
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+            border: none;
+        }
+        .update-btn-primary {
+            background: var(--nagi-accent);
+            color: #fff;
+        }
+        .update-btn-secondary {
+            background: #333;
+            color: #aaa;
+        }
     </style>
     <!-- highlight.js for syntax highlighting -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/atom-one-dark.min.css">
 </head>
 <body>
+    <!-- Update notification banner -->
+    <div class="update-banner" id="updateBanner">
+        <span class="update-banner-text">
+            New version available: <strong id="updateVersion"></strong>
+        </span>
+        <div class="update-banner-buttons">
+            <button class="update-btn update-btn-primary" id="updateBtn">Update</button>
+            <button class="update-btn update-btn-secondary" id="dismissUpdateBtn">Later</button>
+        </div>
+    </div>
+
     <!-- File Browser Toggle Button -->
     <button class="filer-toggle-btn" id="filerToggleBtn">Files</button>
 
@@ -867,10 +1076,13 @@
         </div>
         <div class="filer-path" id="filerPath">/</div>
         <div class="filer-list" id="filerList"></div>
+        <div class="filer-upload-status" id="filerUploadStatus"></div>
         <div class="filer-footer">
             <label>
                 <input type="checkbox" id="showHiddenFiles"> Show hidden files
             </label>
+            <button class="filer-upload-btn" id="filerUploadBtn">Upload</button>
+            <input type="file" id="filerUploadInput" multiple style="display:none">
         </div>
     </div>
 
@@ -914,12 +1126,14 @@
                         <button class="btn" id="tabBtn">Tab</button>
                         <button class="btn" id="shiftTabBtn">S-Tab</button>
                         <button class="btn wide" id="textInputBtn">Text</button>
+                        <button class="btn" id="imageUploadBtn">Img</button>
                         <button class="btn" id="delBtn">Del</button>
                         <button class="btn" id="bsBtn">BS</button>
                         <button class="btn iphone-only" id="moreBtn">More</button>
                     </div>
                     <div class="button-row iphone-hide">
                         <button class="btn" id="ctrlKeyBtn">Ctrl</button>
+                        <button class="btn" id="ctrlBBtn">^B</button>
                         <button class="btn" id="ctrlCBtn">^C</button>
                         <button class="btn" id="ctrlDBtn">^D</button>
                         <button class="btn" id="ctrlZBtn">^Z</button>
@@ -943,6 +1157,7 @@
             <div class="extra-panel" id="extraPanel">
                 <div class="button-row">
                     <button class="btn" id="ctrlKeyBtn2">Ctrl</button>
+                    <button class="btn" id="ctrlBBtn2">^B</button>
                     <button class="btn" id="ctrlCBtn2">^C</button>
                     <button class="btn" id="ctrlDBtn2">^D</button>
                     <button class="btn" id="ctrlZBtn2">^Z</button>
@@ -1053,12 +1268,20 @@
         <div class="modal">
             <h3>Text Input</h3>
             <textarea id="textInput" placeholder="Type or paste text here..."></textarea>
+            <div class="text-status" id="textStatus"></div>
+            <div class="text-history" id="textHistory"></div>
             <div class="modal-buttons">
+                <button class="modal-btn tool" id="textImageBtn">Image</button>
+                <button class="modal-btn tool" id="textHistoryBtn">History</button>
+                <span class="spacer"></span>
                 <button class="modal-btn cancel" id="cancelText">Cancel</button>
                 <button class="modal-btn send" id="sendText">Send</button>
             </div>
         </div>
     </div>
+
+    <!-- Hidden picker for images attached to the prompt (stored in /tmp) -->
+    <input type="file" id="imageUploadInput" accept="image/*" multiple style="display:none">
 
     <div class="modal-overlay" id="ctrlModal">
         <div class="modal ctrl-keyboard">
@@ -1146,7 +1369,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/rust.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/typescript.min.js"></script>
     <script>
-        const NAGI_VERSION = '1.1.20';
+        const NAGI_VERSION = '1.2.0';
         console.log(`Nagi Terminal v${NAGI_VERSION}`);
 
         const debugEl = document.getElementById('debug');
@@ -1493,8 +1716,19 @@
                     if (event.data instanceof ArrayBuffer) {
                         const decoder = new TextDecoder();
                         term.write(decoder.decode(event.data));
+                    } else if (event.data instanceof Blob) {
+                        event.data.text().then(text => term.write(text));
                     } else {
-                        term.write(event.data);
+                        // Check if it's a JSON message from server
+                        try {
+                            const msg = JSON.parse(event.data);
+                            if (msg.type === 'update_available') {
+                                showUpdateBanner(msg.version);
+                            }
+                        } catch (e) {
+                            // Not JSON, treat as terminal data
+                            term.write(event.data);
+                        }
                     }
                 };
             } catch (e) {
@@ -1534,11 +1768,12 @@
         const REPEAT_DELAY = 1000;  // 1 second before repeat starts
         const REPEAT_RATE = 100;    // 100ms between repeats
 
-        function setupRepeatableKey(btn, data) {
+        function setupRepeatableKey(btn, dataOrFn) {
+            const getData = typeof dataOrFn === 'function' ? dataOrFn : () => dataOrFn;
             const startRepeat = () => {
-                send(data);
+                send(getData());
                 repeatTimer = setTimeout(() => {
-                    repeatInterval = setInterval(() => send(data), REPEAT_RATE);
+                    repeatInterval = setInterval(() => send(getData()), REPEAT_RATE);
                 }, REPEAT_DELAY);
             };
             const stopRepeat = () => {
@@ -1558,11 +1793,17 @@
         document.getElementById('enterBtn').addEventListener('click', () => send('\r'));
         document.getElementById('bsBtn').addEventListener('click', () => send('\x7f'));
 
-        // Arrow keys with repeat
-        setupRepeatableKey(document.getElementById('upBtn'), '\x1b[A');
-        setupRepeatableKey(document.getElementById('downBtn'), '\x1b[B');
-        setupRepeatableKey(document.getElementById('rightBtn'), '\x1b[C');
-        setupRepeatableKey(document.getElementById('leftBtn'), '\x1b[D');
+        // Arrow keys with repeat (tmux-aware: sends Ctrl+B + arrow when tmux panel is open)
+        function tmuxArrow(arrowSeq) {
+            return () => {
+                const tp = document.getElementById('tmuxPanel');
+                return (tp && tp.classList.contains('visible')) ? '\x02' + arrowSeq : arrowSeq;
+            };
+        }
+        setupRepeatableKey(document.getElementById('upBtn'), tmuxArrow('\x1b[A'));
+        setupRepeatableKey(document.getElementById('downBtn'), tmuxArrow('\x1b[B'));
+        setupRepeatableKey(document.getElementById('rightBtn'), tmuxArrow('\x1b[C'));
+        setupRepeatableKey(document.getElementById('leftBtn'), tmuxArrow('\x1b[D'));
 
         // Desktop keys
         const tabBtn = document.getElementById('tabBtn');
@@ -1597,6 +1838,10 @@
         const ctrlXBtn = document.getElementById('ctrlXBtn');
         if (ctrlXBtn) ctrlXBtn.addEventListener('click', () => send('\x18'));
 
+        // Ctrl+B
+        const ctrlBBtn = document.getElementById('ctrlBBtn');
+        if (ctrlBBtn) ctrlBBtn.addEventListener('click', () => send('\x02'));
+
         // Claude Code keys
         const ctrlOBtn = document.getElementById('ctrlOBtn');
         const ctrlTBtn = document.getElementById('ctrlTBtn');
@@ -1618,6 +1863,10 @@
         // Ctrl+X (iPhone)
         const ctrlXBtn2 = document.getElementById('ctrlXBtn2');
         if (ctrlXBtn2) ctrlXBtn2.addEventListener('click', () => send('\x18'));
+
+        // Ctrl+B (iPhone)
+        const ctrlBBtn2 = document.getElementById('ctrlBBtn2');
+        if (ctrlBBtn2) ctrlBBtn2.addEventListener('click', () => send('\x02'));
 
         // Claude Code keys (iPhone)
         const ctrlOBtn2 = document.getElementById('ctrlOBtn2');
@@ -1872,10 +2121,232 @@
 
         const textModal = document.getElementById('textModal');
         const textInput = document.getElementById('textInput');
+        const textStatus = document.getElementById('textStatus');
+        const textHistory = document.getElementById('textHistory');
+        const textHistoryBtn = document.getElementById('textHistoryBtn');
+        const textImageBtn = document.getElementById('textImageBtn');
+        const imageUploadBtn = document.getElementById('imageUploadBtn');
+        const imageUploadInput = document.getElementById('imageUploadInput');
+
         document.getElementById('textInputBtn').addEventListener('click', () => {
             textModal.classList.add('visible');
             textInput.focus();
         });
+
+        // ----- Upload helper (raw body POST to /api/upload) -----
+        // options: { dir, unique, onProgress(fraction) }; resolves to {path, name, size}
+        function uploadFile(file, options = {}) {
+            return new Promise((resolve, reject) => {
+                const params = new URLSearchParams({
+                    token: window.NAGI_TOKEN || '',
+                    name: file.name || 'upload'
+                });
+                if (options.dir) params.set('dir', options.dir);
+                if (options.unique) params.set('unique', 'true');
+
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', `/api/upload?${params.toString()}`);
+                xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+                if (options.onProgress) {
+                    xhr.upload.onprogress = (e) => {
+                        if (e.lengthComputable) options.onProgress(e.loaded / e.total);
+                    };
+                }
+                xhr.onload = () => {
+                    let data = null;
+                    try { data = JSON.parse(xhr.responseText); } catch (e) {}
+                    if (xhr.status >= 200 && xhr.status < 300 && data) {
+                        resolve(data);
+                    } else {
+                        reject(new Error((data && data.error) || `HTTP ${xhr.status}`));
+                    }
+                };
+                xhr.onerror = () => reject(new Error('Network error'));
+                xhr.send(file);
+            });
+        }
+
+        // ----- Prompt image upload: save to /tmp, then write the path -----
+        // target: 'terminal' (type the path into the command line)
+        //         'text'     (insert the path into the Text Input box)
+        let imageUploadTarget = 'terminal';
+        const statusTextEl = document.getElementById('statusText');
+        let statusRestoreTimer = null;
+        let prevStatusText = '';
+
+        function showImageStatus(msg, isError = false) {
+            if (imageUploadTarget === 'text') {
+                textStatus.textContent = msg;
+                textStatus.classList.toggle('error', isError);
+                textStatus.classList.toggle('visible', !!msg);
+            } else {
+                // Borrow the status bar; put the previous text back afterwards
+                if (statusRestoreTimer) {
+                    clearTimeout(statusRestoreTimer);
+                    statusRestoreTimer = null;
+                } else {
+                    prevStatusText = statusTextEl.textContent;
+                }
+                if (!msg) {
+                    statusTextEl.textContent = prevStatusText;
+                    return;
+                }
+                statusTextEl.textContent = msg;
+                statusRestoreTimer = setTimeout(() => {
+                    statusTextEl.textContent = prevStatusText;
+                    statusRestoreTimer = null;
+                }, isError ? 5000 : 120000);
+            }
+        }
+
+        function insertIntoTextInput(text) {
+            const start = textInput.selectionStart ?? textInput.value.length;
+            const end = textInput.selectionEnd ?? textInput.value.length;
+            textInput.value = textInput.value.slice(0, start) + text + textInput.value.slice(end);
+            const pos = start + text.length;
+            textInput.setSelectionRange(pos, pos);
+        }
+
+        async function uploadPromptImages(files, target) {
+            files = Array.from(files).filter(f => f && f.type.startsWith('image/'));
+            if (!files.length) return;
+            imageUploadTarget = target;
+            imageUploadBtn.disabled = true;
+            textImageBtn.disabled = true;
+            try {
+                const paths = [];
+                for (let i = 0; i < files.length; i++) {
+                    const label = files.length > 1 ? ` ${i + 1}/${files.length}` : '';
+                    showImageStatus(`Uploading image${label}...`);
+                    const result = await uploadFile(files[i], {
+                        unique: true,
+                        onProgress: (p) => showImageStatus(`Uploading image${label}... ${Math.round(p * 100)}%`)
+                    });
+                    paths.push(result.path);
+                }
+                // Trailing space so the user can keep typing after the path
+                const text = paths.join(' ') + ' ';
+                if (target === 'text') {
+                    insertIntoTextInput(text);
+                    textInput.focus();
+                } else {
+                    send(text);
+                }
+                showImageStatus('');
+            } catch (e) {
+                console.error('Image upload failed:', e);
+                showImageStatus(`Image upload failed: ${e.message}`, true);
+            } finally {
+                imageUploadBtn.disabled = false;
+                textImageBtn.disabled = false;
+            }
+        }
+
+        imageUploadBtn.addEventListener('click', () => {
+            imageUploadTarget = 'terminal';
+            imageUploadInput.click();
+        });
+        textImageBtn.addEventListener('click', () => {
+            imageUploadTarget = 'text';
+            imageUploadInput.click();
+        });
+        imageUploadInput.addEventListener('change', () => {
+            const files = Array.from(imageUploadInput.files);
+            imageUploadInput.value = '';  // allow picking the same file again
+            uploadPromptImages(files, imageUploadTarget);
+        });
+        // Pasting an image into the Text Input box uploads it too
+        textInput.addEventListener('paste', (e) => {
+            const files = Array.from((e.clipboardData && e.clipboardData.files) || [])
+                .filter(f => f.type.startsWith('image/'));
+            if (files.length) {
+                e.preventDefault();
+                uploadPromptImages(files, 'text');
+            }
+        });
+
+        // ----- Text input history (kept in this browser's localStorage) -----
+        const TEXT_HISTORY_KEY = 'nagi-text-history';
+        const TEXT_HISTORY_MAX = 100;
+
+        function loadTextHistory() {
+            try {
+                const list = JSON.parse(localStorage.getItem(TEXT_HISTORY_KEY) || '[]');
+                return Array.isArray(list) ? list.filter(t => typeof t === 'string') : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveTextHistory(list) {
+            try {
+                localStorage.setItem(TEXT_HISTORY_KEY, JSON.stringify(list));
+            } catch (e) {
+                console.log('Could not save text history:', e);
+            }
+        }
+
+        function addTextHistory(text) {
+            if (!text.trim()) return;
+            // Newest first, no duplicates
+            const list = loadTextHistory().filter(t => t !== text);
+            list.unshift(text);
+            saveTextHistory(list.slice(0, TEXT_HISTORY_MAX));
+        }
+
+        function renderTextHistory() {
+            const list = loadTextHistory();
+            textHistory.innerHTML = '';
+            if (!list.length) {
+                const empty = document.createElement('div');
+                empty.className = 'text-history-empty';
+                empty.textContent = 'No history yet';
+                textHistory.appendChild(empty);
+                return;
+            }
+            list.forEach(text => {
+                const row = document.createElement('div');
+                row.className = 'text-history-item';
+
+                const label = document.createElement('div');
+                label.className = 'text';
+                label.textContent = text;
+                label.addEventListener('click', () => {
+                    textInput.value = text;
+                    setTextHistoryVisible(false);
+                    textInput.focus();
+                });
+
+                const del = document.createElement('button');
+                del.className = 'del';
+                del.textContent = '×';
+                del.addEventListener('click', () => {
+                    saveTextHistory(loadTextHistory().filter(t => t !== text));
+                    renderTextHistory();
+                });
+
+                row.appendChild(label);
+                row.appendChild(del);
+                textHistory.appendChild(row);
+            });
+        }
+
+        function setTextHistoryVisible(visible) {
+            if (visible) renderTextHistory();
+            textHistory.classList.toggle('visible', visible);
+            textHistoryBtn.classList.toggle('active', visible);
+        }
+
+        textHistoryBtn.addEventListener('click', () => {
+            setTextHistoryVisible(!textHistory.classList.contains('visible'));
+        });
+
+        function closeTextModal() {
+            textModal.classList.remove('visible');
+            textInput.value = '';
+            setTextHistoryVisible(false);
+            textStatus.classList.remove('visible');
+        }
 
         // Ctrl keyboard modal
         const ctrlModal = document.getElementById('ctrlModal');
@@ -1907,14 +2378,13 @@
                 ctrlModal.classList.remove('visible');
             }
         });
-        document.getElementById('cancelText').addEventListener('click', () => {
-            textModal.classList.remove('visible');
-            textInput.value = '';
-        });
+        document.getElementById('cancelText').addEventListener('click', closeTextModal);
         document.getElementById('sendText').addEventListener('click', () => {
-            if (textInput.value) send(textInput.value);
-            textModal.classList.remove('visible');
-            textInput.value = '';
+            if (textInput.value) {
+                send(textInput.value);
+                addTextHistory(textInput.value);
+            }
+            closeTextModal();
         });
         textInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -2222,6 +2692,78 @@
             }
         }
 
+        // Upload files into the directory currently shown in the file browser
+        const filerUploadBtn = document.getElementById('filerUploadBtn');
+        const filerUploadInput = document.getElementById('filerUploadInput');
+        const filerUploadStatus = document.getElementById('filerUploadStatus');
+        let filerUploadStatusTimer = null;
+
+        function showFilerUploadStatus(msg, isError = false, autoHide = false) {
+            clearTimeout(filerUploadStatusTimer);
+            filerUploadStatus.textContent = msg;
+            filerUploadStatus.classList.toggle('error', isError);
+            filerUploadStatus.classList.add('visible');
+            if (autoHide) {
+                filerUploadStatusTimer = setTimeout(() => {
+                    filerUploadStatus.classList.remove('visible');
+                }, 4000);
+            }
+        }
+
+        async function uploadToFiler(files) {
+            files = Array.from(files);
+            if (!files.length || !currentFilerPath || filerUploadBtn.disabled) return;
+            const dir = currentFilerPath;
+            const failed = [];
+            filerUploadBtn.disabled = true;
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const prefix = `Uploading ${i + 1}/${files.length}: ${file.name}`;
+                showFilerUploadStatus(prefix);
+                try {
+                    await uploadFile(file, {
+                        dir,
+                        onProgress: (p) => showFilerUploadStatus(`${prefix} ${Math.round(p * 100)}%`)
+                    });
+                } catch (e) {
+                    console.error('Upload failed:', file.name, e);
+                    failed.push(`${file.name} (${e.message})`);
+                }
+            }
+            filerUploadBtn.disabled = false;
+            if (failed.length) {
+                showFilerUploadStatus(`Failed: ${failed.join(', ')}`, true);
+            } else {
+                showFilerUploadStatus(`Uploaded ${files.length} file${files.length > 1 ? 's' : ''}`, false, true);
+            }
+            // Refresh only if the user is still looking at that directory
+            if (currentFilerPath === dir) loadFiles(dir);
+        }
+
+        filerUploadBtn.addEventListener('click', () => filerUploadInput.click());
+        filerUploadInput.addEventListener('change', () => {
+            const files = Array.from(filerUploadInput.files);
+            filerUploadInput.value = '';
+            uploadToFiler(files);
+        });
+
+        // Desktop: drag & drop files onto the panel
+        filerPanel.addEventListener('dragover', (e) => {
+            if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+                e.preventDefault();
+                filerPanel.classList.add('dragover');
+            }
+        });
+        filerPanel.addEventListener('dragleave', (e) => {
+            if (!filerPanel.contains(e.relatedTarget)) filerPanel.classList.remove('dragover');
+        });
+        filerPanel.addEventListener('drop', (e) => {
+            if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+            e.preventDefault();
+            filerPanel.classList.remove('dragover');
+            uploadToFiler(e.dataTransfer.files);
+        });
+
         // Event listeners for file browser
         filerToggleBtn.addEventListener('click', () => {
             filerPanel.classList.add('visible');
@@ -2323,6 +2865,53 @@
                 }
             }
         });
+
+        // Update notification handling
+        const updateBanner = document.getElementById('updateBanner');
+        const updateVersion = document.getElementById('updateVersion');
+        const updateBtn = document.getElementById('updateBtn');
+        const dismissUpdateBtn = document.getElementById('dismissUpdateBtn');
+
+        function showUpdateBanner(version) {
+            updateVersion.textContent = version;
+            updateBanner.classList.add('visible');
+        }
+
+        function hideUpdateBanner() {
+            updateBanner.classList.remove('visible');
+        }
+
+        if (updateBtn) {
+            updateBtn.addEventListener('click', async () => {
+                updateBtn.textContent = 'Updating...';
+                updateBtn.disabled = true;
+                try {
+                    const response = await fetch(`/api/update?token=${window.NAGI_TOKEN}`, {
+                        method: 'POST'
+                    });
+                    const result = await response.json();
+                    if (result.success) {
+                        updateBtn.textContent = 'Restarting...';
+                        // Server will restart, wait and reload page
+                        setTimeout(() => {
+                            location.reload();
+                        }, 3000);
+                    } else {
+                        updateBtn.textContent = 'Failed';
+                        alert('Update failed: ' + result.message);
+                        updateBtn.disabled = false;
+                    }
+                } catch (e) {
+                    updateBtn.textContent = 'Error';
+                    alert('Update error: ' + e.message);
+                    updateBtn.disabled = false;
+                }
+            });
+        }
+
+        if (dismissUpdateBtn) {
+            dismissUpdateBtn.addEventListener('click', hideUpdateBanner);
+        }
     </script>
 </body>
 </html>
