@@ -15,6 +15,7 @@ Supports fullscreen applications like tmux and Claude Code.
 - **Touch-optimized**: Fully usable without a hardware keyboard
 - **Special keys**: Ctrl, Alt, Esc, Tab, Enter, Arrow keys, etc.
 - **tmux support**: Quick button panel for tmux operations
+- **tmux overview**: See every tmux window as a live miniature and zoom into one (Ctrl+S)
 - **File browser**: Browse files, view source code with syntax highlighting, play videos and images
 - **Color themes**: Dark/Light mode with 12 accent colors
 - **Custom buttons**: Add your own command buttons (default: yes, commit & push)
@@ -24,6 +25,17 @@ Supports fullscreen applications like tmux and Claude Code.
 - **Tailscale auth**: Zero-config authentication via Tailscale network
 - **QR code**: Scan to connect from your phone instantly
 - **xterm.js**: Full-featured terminal emulation
+
+## tmux Overview
+
+<img src="images/tmux-overview.gif" width="800">
+
+Press **Ctrl+S** (or tap the **Sess** button) to see every tmux window of every session as a live miniature.
+
+- **Arrow keys**: Move the selection
+- **Enter** (or tap a miniature): Zoom into that window
+- **Esc** / **Ctrl+S**: Close the overview
+- **Next** button: Jump to the next tmux window with one tap, across sessions
 
 ## File Browser
 
