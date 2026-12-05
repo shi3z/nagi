@@ -336,6 +336,69 @@
             margin-bottom: 4px;
         }
 
+        .saved-commands {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 4px;
+        }
+
+        .saved-commands .btn {
+            max-width: 220px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .saved-commands .btn.cmd-tool {
+            background: transparent;
+            border: 1px dashed var(--nagi-accent);
+            color: var(--nagi-accent);
+        }
+
+        .saved-commands.editing .btn.saved {
+            border: 1px solid #ff5a5a;
+            color: #ff8a8a;
+        }
+
+        .saved-commands.editing .btn.saved::before {
+            content: '\00d7 ';
+        }
+
+        .modal .command-field {
+            width: 100%;
+            background: var(--nagi-bg);
+            color: #fff;
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 16px;
+            font-family: inherit;
+            margin-bottom: 10px;
+            box-sizing: border-box;
+        }
+
+        .modal .command-field:focus {
+            outline: none;
+            border-color: var(--nagi-accent);
+        }
+
+        .modal .command-check {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #ccc;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+
+        .modal .command-error {
+            color: #ff6b6b;
+            font-size: 13px;
+            min-height: 16px;
+            margin-top: 8px;
+        }
+
         .theme-panel {
             display: none;
             background: #0a0a1a;
@@ -1939,6 +2002,21 @@
     <!-- Hidden picker for images attached to the prompt (stored in /tmp) -->
     <input type="file" id="imageUploadInput" accept="image/*" multiple style="display:none">
 
+    <!-- Add a command to the Cmd panel -->
+    <div class="modal-overlay" id="commandModal">
+        <div class="modal">
+            <h3>Add command</h3>
+            <input class="command-field" id="commandLabel" type="text" maxlength="40" placeholder="Button label (optional)" autocomplete="off" autocapitalize="off">
+            <textarea id="commandText" placeholder="Command or text to send" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+            <label class="command-check"><input type="checkbox" id="commandEnter" checked> Press Enter after sending</label>
+            <div class="command-error" id="commandError"></div>
+            <div class="modal-buttons">
+                <button class="modal-btn cancel" id="commandCancel">Cancel</button>
+                <button class="modal-btn send" id="commandSave">Add</button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="ctrlModal">
         <div class="modal ctrl-keyboard">
             <h3>Ctrl + ?</h3>
@@ -2025,7 +2103,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/rust.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/typescript.min.js"></script>
     <script>
-        const NAGI_VERSION = '1.6.0';
+        const NAGI_VERSION = '1.7.0';
         console.log(`Nagi Terminal v${NAGI_VERSION}`);
 
         const debugEl = document.getElementById('debug');
@@ -2599,6 +2677,143 @@
                 setTimeout(() => send('\r'), 50);
             });
         });
+
+        // Saved commands: added with the + button in the Cmd panel and kept
+        // on the server (~/.nagi/commands.json), so every device sees them.
+        const savedCommandsEl = document.createElement('div');
+        savedCommandsEl.className = 'saved-commands';
+        if (customPanel) customPanel.appendChild(savedCommandsEl);
+        const commandModal = document.getElementById('commandModal');
+        const commandLabel = document.getElementById('commandLabel');
+        const commandText = document.getElementById('commandText');
+        const commandEnter = document.getElementById('commandEnter');
+        const commandError = document.getElementById('commandError');
+        let savedCommands = [];
+        let savedCommandsEditing = false;
+
+        function commandsUrl() {
+            return `/api/commands?token=${encodeURIComponent(window.NAGI_TOKEN || '')}`;
+        }
+
+        function renderSavedCommands() {
+            if (!savedCommands.length) savedCommandsEditing = false;
+            savedCommandsEl.classList.toggle('editing', savedCommandsEditing);
+            savedCommandsEl.innerHTML = '';
+            savedCommands.forEach((item, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'btn saved';
+                btn.textContent = item.label || item.command.split('\n')[0];
+                btn.title = item.command;
+                btn.addEventListener('click', () => {
+                    if (savedCommandsEditing) {
+                        if (confirm(`Delete "${btn.textContent}"?`)) {
+                            storeSavedCommands(savedCommands.filter((_, i) => i !== index));
+                        }
+                        return;
+                    }
+                    send(item.command.replace(/\n/g, '\r'));
+                    if (item.enter) setTimeout(() => send('\r'), 50);
+                });
+                savedCommandsEl.appendChild(btn);
+            });
+            const addBtn = document.createElement('button');
+            addBtn.className = 'btn cmd-tool';
+            addBtn.id = 'commandAddBtn';
+            addBtn.textContent = '+';
+            addBtn.title = 'Add a command';
+            addBtn.addEventListener('click', openCommandModal);
+            savedCommandsEl.appendChild(addBtn);
+            if (savedCommands.length) {
+                const editBtn = document.createElement('button');
+                editBtn.className = 'btn cmd-tool';
+                editBtn.id = 'commandEditBtn';
+                editBtn.textContent = savedCommandsEditing ? 'Done' : 'Edit';
+                editBtn.title = 'Delete saved commands';
+                editBtn.addEventListener('click', () => {
+                    savedCommandsEditing = !savedCommandsEditing;
+                    renderSavedCommands();
+                });
+                savedCommandsEl.appendChild(editBtn);
+            }
+        }
+
+        async function loadSavedCommands() {
+            try {
+                const response = await fetch(commandsUrl());
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                savedCommands = (await response.json()).commands || [];
+            } catch (e) {
+                log('Saved commands not loaded: ' + e.message);
+            }
+            renderSavedCommands();
+        }
+
+        // Returns an error message, or null when saved
+        async function storeSavedCommands(list) {
+            try {
+                const response = await fetch(commandsUrl(), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ commands: list })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+                savedCommands = data.commands;
+                renderSavedCommands();
+                return null;
+            } catch (e) {
+                showStatusMessage('Save failed: ' + e.message);
+                return e.message;
+            }
+        }
+
+        function openCommandModal() {
+            commandLabel.value = '';
+            commandText.value = '';
+            commandEnter.checked = true;
+            commandError.textContent = '';
+            commandModal.classList.add('visible');
+            commandText.focus();
+        }
+
+        function closeCommandModal() {
+            commandModal.classList.remove('visible');
+        }
+
+        async function saveCommandFromModal() {
+            if (!commandText.value.trim()) {
+                commandError.textContent = 'Enter a command';
+                return;
+            }
+            // Someone may have added commands from another device meanwhile
+            await loadSavedCommands();
+            const error = await storeSavedCommands(savedCommands.concat([{
+                label: commandLabel.value.trim(),
+                command: commandText.value,
+                enter: commandEnter.checked
+            }]));
+            if (error) {
+                commandError.textContent = 'Save failed: ' + error;
+            } else {
+                closeCommandModal();
+            }
+        }
+
+        document.getElementById('commandSave').addEventListener('click', saveCommandFromModal);
+        document.getElementById('commandCancel').addEventListener('click', closeCommandModal);
+        commandModal.addEventListener('click', (e) => {
+            if (e.target === commandModal) closeCommandModal();
+        });
+        commandModal.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeCommandModal();
+            } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || e.target === commandLabel) && !e.isComposing) {
+                e.preventDefault();
+                saveCommandFromModal();
+            }
+        });
+        renderSavedCommands();
+        loadSavedCommands();
 
         // Theme selector
         const ACCENT_COLORS = [

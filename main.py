@@ -45,6 +45,8 @@ else:
 
 # Load config
 USER_CONFIG_PATH = Path.home() / ".nagi" / "config.json"
+SAVED_COMMANDS_PATH = Path.home() / ".nagi" / "commands.json"
+MAX_SAVED_COMMANDS = 200
 LOCAL_CONFIG_PATH = BASE_DIR / "config.json"
 DEFAULT_CONFIG = {
     "startup_command": "tmux a || tmux new",
@@ -165,7 +167,7 @@ def is_user_allowed(user_info: dict) -> bool:
 app = FastAPI(title="Nagi")
 
 # Version check for auto-update
-FALLBACK_VERSION = "1.6.0"  # Used only when package.json cannot be read
+FALLBACK_VERSION = "1.7.0"  # Used only when package.json cannot be read
 
 def read_current_version() -> str:
     """Read the version from package.json (next to main.py, or one level up in the npm package)."""
@@ -660,6 +662,61 @@ async def get_image(
             'Cache-Control': 'max-age=3600'
         }
     )
+
+
+def load_saved_commands() -> list:
+    """Commands added with the + button of the Cmd panel."""
+    try:
+        return clean_saved_commands(json.loads(SAVED_COMMANDS_PATH.read_text()))
+    except (OSError, ValueError):
+        return []
+
+
+def clean_saved_commands(items) -> list:
+    """Keep only well-formed entries: {label, command, enter}."""
+    if not isinstance(items, list):
+        raise ValueError("commands must be a list")
+    cleaned = []
+    for item in items[:MAX_SAVED_COMMANDS]:
+        if not isinstance(item, dict) or not isinstance(item.get("command"), str):
+            raise ValueError("invalid command entry")
+        command = item["command"][:4000]
+        if not command.strip():
+            continue
+        label = item.get("label")
+        label = label.strip()[:40] if isinstance(label, str) else ""
+        cleaned.append({"label": label, "command": command, "enter": item.get("enter") is not False})
+    return cleaned
+
+
+@app.get("/api/commands")
+async def get_saved_commands(request: Request, token: str = Query(None)):
+    """List the commands saved from the Cmd panel."""
+    is_valid, _ = verify_auth_with_request(token, request)
+    if not is_valid:
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    return JSONResponse({"commands": load_saved_commands()})
+
+
+@app.post("/api/commands")
+async def save_saved_commands(request: Request, token: str = Query(None)):
+    """Replace the saved command list (~/.nagi/commands.json)."""
+    is_valid, _ = verify_auth_with_request(token, request)
+    if not is_valid:
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    try:
+        body = json.loads(await request.body())
+        commands = clean_saved_commands(body.get("commands") if isinstance(body, dict) else None)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    try:
+        SAVED_COMMANDS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = SAVED_COMMANDS_PATH.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(commands, ensure_ascii=False, indent=2) + "\n")
+        os.replace(tmp_path, SAVED_COMMANDS_PATH)
+    except OSError as e:
+        return JSONResponse({"error": f"Could not save: {e}"}, status_code=500)
+    return JSONResponse({"commands": commands})
 
 
 @app.get("/api/version")

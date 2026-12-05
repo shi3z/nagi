@@ -168,7 +168,9 @@ Click the `🎨` button to open the theme selector. Choose between Dark/Light mo
 ### Custom Buttons
 Click `Cmd` to toggle custom command buttons. Default buttons include `yes` and `commit & push`.
 
-To customize, create `~/.nagi/buttons.html`:
+Tap **+** in the panel to add your own command: enter the text to send (and optionally a button label, and whether Enter is pressed after it). Added commands are saved on the server in `~/.nagi/commands.json`, so they show up on every device. Tap **Edit**, then a command, to delete it.
+
+For full control over the layout, create `~/.nagi/buttons.html`:
 
 ```html
 <div class="button-row">
