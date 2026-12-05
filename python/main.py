@@ -165,7 +165,7 @@ def is_user_allowed(user_info: dict) -> bool:
 app = FastAPI(title="Nagi")
 
 # Version check for auto-update
-FALLBACK_VERSION = "1.5.0"  # Used only when package.json cannot be read
+FALLBACK_VERSION = "1.6.0"  # Used only when package.json cannot be read
 
 def read_current_version() -> str:
     """Read the version from package.json (next to main.py, or one level up in the npm package)."""
@@ -1298,11 +1298,11 @@ async def websocket_terminal(websocket: WebSocket, token: str = Query(None)):
     pty_name = os.ttyname(slave_fd)
     os.close(slave_fd)
 
-    async def tmux_switch(session_id: Optional[str], window_id: Optional[str]) -> Optional[str]:
+    async def tmux_switch(session_id: Optional[str], window_id: Optional[str], step: int = 1) -> Optional[str]:
         """Show another tmux window in this terminal.
 
-        With no target, go to the next window, continuing into the next
-        session after the last window of a session.
+        With no target, go to the next window (previous one for step=-1),
+        continuing into the neighbouring session past the end of a session.
         Returns an error message, or None on success.
         """
         location = await tmux_client_location(pty_name)
@@ -1312,8 +1312,11 @@ async def websocket_terminal(websocket: WebSocket, token: str = Query(None)):
             if not windows:
                 return "No tmux sessions are running"
             ids = [w["id"] for w in windows]
-            position = ids.index(location[1]) if location and location[1] in ids else -1
-            target = windows[(position + 1) % len(windows)]
+            if location and location[1] in ids:
+                position = ids.index(location[1]) + step
+            else:
+                position = 0 if step > 0 else -1
+            target = windows[position % len(windows)]
             session_id, window_id = target["session"], target["id"]
         elif not re.fullmatch(r"\$\d+", session_id) or not re.fullmatch(r"@\d+", window_id):
             return "Invalid target"
@@ -1376,11 +1379,11 @@ async def websocket_terminal(websocket: WebSocket, token: str = Query(None)):
                     "type": "agent_log", "available": CLAUDELOG_AVAILABLE,
                     "session": session, "cwd": cwd, "prefix": CLAUDELOG_PREFIX
                 }))
-            elif cmd in ("tmux_next", "tmux_switch"):
+            elif cmd in ("tmux_next", "tmux_prev", "tmux_switch"):
                 if cmd == "tmux_switch":
                     error = await tmux_switch(msg.get("session"), msg.get("window"))
                 else:
-                    error = await tmux_switch(None, None)
+                    error = await tmux_switch(None, None, -1 if cmd == "tmux_prev" else 1)
                 await websocket.send_text(json.dumps({"type": "tmux_result", "ok": error is None, "error": error}))
         except Exception as e:
             logger.debug(f"Control message failed: {e}")

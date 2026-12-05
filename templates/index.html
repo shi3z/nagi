@@ -2025,7 +2025,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/rust.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/typescript.min.js"></script>
     <script>
-        const NAGI_VERSION = '1.5.0';
+        const NAGI_VERSION = '1.6.0';
         console.log(`Nagi Terminal v${NAGI_VERSION}`);
 
         const debugEl = document.getElementById('debug');
@@ -3057,6 +3057,17 @@
             const open = sessionsOpen;
             const isCtrlS = e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey &&
                 (e.key === 's' || e.key === 'S' || e.code === 'KeyS');
+
+            // Shift+Alt+Left/Right: previous / next tmux window
+            if (e.shiftKey && e.altKey && !e.ctrlKey && !e.metaKey &&
+                (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (open || e.repeat) return;
+                if (document.querySelector('.panel-overlay.visible, .modal-overlay.visible, .file-viewer-overlay.visible, .video-player-overlay.visible, .image-viewer-overlay.visible')) return;
+                sendControl({ cmd: e.key === 'ArrowLeft' ? 'tmux_prev' : 'tmux_next' });
+                return;
+            }
 
             if (isCtrlS) {
                 e.preventDefault();

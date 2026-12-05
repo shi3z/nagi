@@ -35,6 +35,7 @@ Press **Ctrl+S** (or tap the **Sess** button) to see every tmux window of every 
 - **Arrow keys**: Move the selection
 - **Enter** (or tap a miniature): Zoom into that window
 - **Esc** / **Ctrl+S**: Close the overview
+- **Shift+Alt+←/→**: Switch to the previous / next tmux window without opening the overview
 - **Next** button: Jump to the next tmux window with one tap, across sessions
 
 ## File Browser
