@@ -357,12 +357,29 @@
         }
 
         .saved-commands.editing .btn.saved {
-            border: 1px solid #ff5a5a;
-            color: #ff8a8a;
+            border-style: dashed;
         }
 
-        .saved-commands.editing .btn.saved::before {
-            content: '\00d7 ';
+        .saved-commands.editing .btn.saved.selected {
+            border-style: solid;
+            background: var(--nagi-accent);
+            color: #fff;
+        }
+
+        .saved-commands .btn.cmd-tool:disabled {
+            opacity: 0.35;
+        }
+
+        .saved-commands-break {
+            flex-basis: 100%;
+            height: 0;
+        }
+
+        .saved-commands-hint {
+            flex-basis: 100%;
+            text-align: center;
+            color: #888;
+            font-size: 12px;
         }
 
         .modal .command-field {
@@ -2005,7 +2022,7 @@
     <!-- Add a command to the Cmd panel -->
     <div class="modal-overlay" id="commandModal">
         <div class="modal">
-            <h3>Add command</h3>
+            <h3 id="commandModalTitle">Add command</h3>
             <input class="command-field" id="commandLabel" type="text" maxlength="40" placeholder="Button label (optional)" autocomplete="off" autocapitalize="off">
             <textarea id="commandText" placeholder="Command or text to send" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
             <label class="command-check"><input type="checkbox" id="commandEnter" checked> Press Enter after sending</label>
@@ -2103,7 +2120,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/rust.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/typescript.min.js"></script>
     <script>
-        const NAGI_VERSION = '1.7.0';
+        const NAGI_VERSION = '1.8.0';
         console.log(`Nagi Terminal v${NAGI_VERSION}`);
 
         const debugEl = document.getElementById('debug');
@@ -2680,35 +2697,56 @@
 
         // Saved commands: added with the + button in the Cmd panel and kept
         // on the server (~/.nagi/commands.json), so every device sees them.
+        // Edit mode: tap a command to select it, then move / edit / delete it.
         const savedCommandsEl = document.createElement('div');
         savedCommandsEl.className = 'saved-commands';
         if (customPanel) customPanel.appendChild(savedCommandsEl);
         const commandModal = document.getElementById('commandModal');
+        const commandModalTitle = document.getElementById('commandModalTitle');
         const commandLabel = document.getElementById('commandLabel');
         const commandText = document.getElementById('commandText');
         const commandEnter = document.getElementById('commandEnter');
         const commandError = document.getElementById('commandError');
+        const commandSave = document.getElementById('commandSave');
         let savedCommands = [];
         let savedCommandsEditing = false;
+        let savedCommandSelected = -1;   // index selected in edit mode
+        let commandModalIndex = -1;      // index being edited in the dialog, -1 = adding
+        let savedCommandsBusy = false;
 
         function commandsUrl() {
             return `/api/commands?token=${encodeURIComponent(window.NAGI_TOKEN || '')}`;
         }
 
+        function commandName(item) {
+            return item.label || item.command.split('\n')[0];
+        }
+
+        function commandToolButton(id, text, title, onClick, disabled) {
+            const btn = document.createElement('button');
+            btn.className = 'btn cmd-tool';
+            btn.id = id;
+            btn.textContent = text;
+            btn.title = title;
+            btn.disabled = !!disabled;
+            btn.addEventListener('click', onClick);
+            savedCommandsEl.appendChild(btn);
+        }
+
         function renderSavedCommands() {
             if (!savedCommands.length) savedCommandsEditing = false;
+            if (!savedCommandsEditing || savedCommandSelected >= savedCommands.length) savedCommandSelected = -1;
             savedCommandsEl.classList.toggle('editing', savedCommandsEditing);
             savedCommandsEl.innerHTML = '';
             savedCommands.forEach((item, index) => {
                 const btn = document.createElement('button');
-                btn.className = 'btn saved';
-                btn.textContent = item.label || item.command.split('\n')[0];
+                btn.className = 'btn saved' + (index === savedCommandSelected ? ' selected' : '');
+                btn.textContent = commandName(item);
                 btn.title = item.command;
                 btn.addEventListener('click', () => {
                     if (savedCommandsEditing) {
-                        if (confirm(`Delete "${btn.textContent}"?`)) {
-                            storeSavedCommands(savedCommands.filter((_, i) => i !== index));
-                        }
+                        savedCommandSelected = index === savedCommandSelected ? -1 : index;
+                        renderSavedCommands();
                         return;
                     }
                     send(item.command.replace(/\n/g, '\r'));
@@ -2716,25 +2754,61 @@
                 });
                 savedCommandsEl.appendChild(btn);
             });
-            const addBtn = document.createElement('button');
-            addBtn.className = 'btn cmd-tool';
-            addBtn.id = 'commandAddBtn';
-            addBtn.textContent = '+';
-            addBtn.title = 'Add a command';
-            addBtn.addEventListener('click', openCommandModal);
-            savedCommandsEl.appendChild(addBtn);
-            if (savedCommands.length) {
-                const editBtn = document.createElement('button');
-                editBtn.className = 'btn cmd-tool';
-                editBtn.id = 'commandEditBtn';
-                editBtn.textContent = savedCommandsEditing ? 'Done' : 'Edit';
-                editBtn.title = 'Delete saved commands';
-                editBtn.addEventListener('click', () => {
-                    savedCommandsEditing = !savedCommandsEditing;
-                    renderSavedCommands();
-                });
-                savedCommandsEl.appendChild(editBtn);
+            if (savedCommandsEditing) {
+                const sel = savedCommandSelected;
+                const none = sel < 0;
+                const tools = document.createElement('div');
+                tools.className = 'saved-commands-break';
+                savedCommandsEl.appendChild(tools);
+                commandToolButton('commandMoveLeftBtn', '◀', 'Move earlier', () => moveSavedCommand(-1), none || sel === 0);
+                commandToolButton('commandMoveRightBtn', '▶', 'Move later', () => moveSavedCommand(1), none || sel === savedCommands.length - 1);
+                commandToolButton('commandChangeBtn', 'Change', 'Edit the selected command', () => openCommandModal(sel), none);
+                commandToolButton('commandDeleteBtn', 'Delete', 'Delete the selected command', deleteSavedCommand, none);
+                commandToolButton('commandEditBtn', 'Done', 'Finish editing', toggleSavedCommandsEditing);
+                if (none) {
+                    const hint = document.createElement('div');
+                    hint.className = 'saved-commands-hint';
+                    hint.textContent = 'Tap a command to select it';
+                    savedCommandsEl.appendChild(hint);
+                }
+            } else {
+                commandToolButton('commandAddBtn', '+', 'Add a command', () => openCommandModal(-1));
+                if (savedCommands.length) {
+                    commandToolButton('commandEditBtn', 'Edit', 'Reorder, change or delete commands', toggleSavedCommandsEditing);
+                }
             }
+        }
+
+        function toggleSavedCommandsEditing() {
+            savedCommandsEditing = !savedCommandsEditing;
+            savedCommandSelected = -1;
+            renderSavedCommands();
+        }
+
+        async function moveSavedCommand(step) {
+            const from = savedCommandSelected;
+            const to = from + step;
+            if (savedCommandsBusy || from < 0 || to < 0 || to >= savedCommands.length) return;
+            const list = savedCommands.slice();
+            list.splice(to, 0, list.splice(from, 1)[0]);
+            // Show the move at once; storeSavedCommands puts it back if saving fails
+            const previous = savedCommands;
+            savedCommands = list;
+            savedCommandSelected = to;
+            renderSavedCommands();
+            if (await storeSavedCommands(list)) {
+                savedCommands = previous;
+                savedCommandSelected = from;
+                renderSavedCommands();
+            }
+        }
+
+        async function deleteSavedCommand() {
+            const index = savedCommandSelected;
+            if (savedCommandsBusy || index < 0) return;
+            if (!confirm(`Delete "${commandName(savedCommands[index])}"?`)) return;
+            savedCommandSelected = -1;
+            await storeSavedCommands(savedCommands.filter((_, i) => i !== index));
         }
 
         async function loadSavedCommands() {
@@ -2750,6 +2824,7 @@
 
         // Returns an error message, or null when saved
         async function storeSavedCommands(list) {
+            savedCommandsBusy = true;
             try {
                 const response = await fetch(commandsUrl(), {
                     method: 'POST',
@@ -2764,13 +2839,20 @@
             } catch (e) {
                 showStatusMessage('Save failed: ' + e.message);
                 return e.message;
+            } finally {
+                savedCommandsBusy = false;
             }
         }
 
-        function openCommandModal() {
-            commandLabel.value = '';
-            commandText.value = '';
-            commandEnter.checked = true;
+        // index -1 adds a new command, otherwise changes that one
+        function openCommandModal(index) {
+            const item = index >= 0 ? savedCommands[index] : null;
+            commandModalIndex = item ? index : -1;
+            commandModalTitle.textContent = item ? 'Edit command' : 'Add command';
+            commandSave.textContent = item ? 'Save' : 'Add';
+            commandLabel.value = item ? item.label : '';
+            commandText.value = item ? item.command : '';
+            commandEnter.checked = item ? item.enter : true;
             commandError.textContent = '';
             commandModal.classList.add('visible');
             commandText.focus();
@@ -2785,13 +2867,21 @@
                 commandError.textContent = 'Enter a command';
                 return;
             }
-            // Someone may have added commands from another device meanwhile
-            await loadSavedCommands();
-            const error = await storeSavedCommands(savedCommands.concat([{
+            if (savedCommandsBusy) return;
+            const entry = {
                 label: commandLabel.value.trim(),
                 command: commandText.value,
                 enter: commandEnter.checked
-            }]));
+            };
+            let list;
+            if (commandModalIndex >= 0) {
+                list = savedCommands.map((item, i) => i === commandModalIndex ? entry : item);
+            } else {
+                // Someone may have added commands from another device meanwhile
+                await loadSavedCommands();
+                list = savedCommands.concat([entry]);
+            }
+            const error = await storeSavedCommands(list);
             if (error) {
                 commandError.textContent = 'Save failed: ' + error;
             } else {
@@ -2799,7 +2889,7 @@
             }
         }
 
-        document.getElementById('commandSave').addEventListener('click', saveCommandFromModal);
+        commandSave.addEventListener('click', saveCommandFromModal);
         document.getElementById('commandCancel').addEventListener('click', closeCommandModal);
         commandModal.addEventListener('click', (e) => {
             if (e.target === commandModal) closeCommandModal();
@@ -3265,12 +3355,12 @@
             updateSessionSelection();
         }
 
-        // Keyboard: Ctrl+S opens/closes the overview; inside it the arrow keys
+        // Keyboard: Ctrl+Shift+S opens/closes the overview; inside it the arrow keys
         // select, Enter zooms in, Esc closes. Capture phase so the keys do not
-        // reach the terminal (Ctrl+S would otherwise freeze output with XOFF).
+        // reach the terminal. Plain Ctrl+S is left to the terminal.
         document.addEventListener('keydown', (e) => {
             const open = sessionsOpen;
-            const isCtrlS = e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey &&
+            const isCtrlS = e.ctrlKey && !e.altKey && !e.metaKey && e.shiftKey &&
                 (e.key === 's' || e.key === 'S' || e.code === 'KeyS');
 
             // Shift+Alt+Left/Right: previous / next tmux window

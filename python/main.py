@@ -167,7 +167,7 @@ def is_user_allowed(user_info: dict) -> bool:
 app = FastAPI(title="Nagi")
 
 # Version check for auto-update
-FALLBACK_VERSION = "1.7.0"  # Used only when package.json cannot be read
+FALLBACK_VERSION = "1.8.0"  # Used only when package.json cannot be read
 
 def read_current_version() -> str:
     """Read the version from package.json (next to main.py, or one level up in the npm package)."""

@@ -15,7 +15,7 @@ Supports fullscreen applications like tmux and Claude Code.
 - **Touch-optimized**: Fully usable without a hardware keyboard
 - **Special keys**: Ctrl, Alt, Esc, Tab, Enter, Arrow keys, etc.
 - **tmux support**: Quick button panel for tmux operations
-- **tmux overview**: See every tmux window as a live miniature and zoom into one (Ctrl+S)
+- **tmux overview**: See every tmux window as a live miniature and zoom into one (Ctrl+Shift+S)
 - **File browser**: Browse files, view source code with syntax highlighting, play videos and images
 - **Color themes**: Dark/Light mode with 12 accent colors
 - **Custom buttons**: Add your own command buttons (default: yes, commit & push)
@@ -30,11 +30,11 @@ Supports fullscreen applications like tmux and Claude Code.
 
 <img src="images/tmux-overview.gif" width="800">
 
-Press **Ctrl+S** (or tap the **Sess** button) to see every tmux window of every session as a live miniature.
+Press **Ctrl+Shift+S** (or tap the **Sess** button) to see every tmux window of every session as a live miniature.
 
 - **Arrow keys**: Move the selection
 - **Enter** (or tap a miniature): Zoom into that window
-- **Esc** / **Ctrl+S**: Close the overview
+- **Esc** / **Ctrl+Shift+S**: Close the overview
 - **Shift+Alt+←/→**: Switch to the previous / next tmux window without opening the overview
 - **Next** button: Jump to the next tmux window with one tap, across sessions
 
@@ -168,7 +168,7 @@ Click the `🎨` button to open the theme selector. Choose between Dark/Light mo
 ### Custom Buttons
 Click `Cmd` to toggle custom command buttons. Default buttons include `yes` and `commit & push`.
 
-Tap **+** in the panel to add your own command: enter the text to send (and optionally a button label, and whether Enter is pressed after it). Added commands are saved on the server in `~/.nagi/commands.json`, so they show up on every device. Tap **Edit**, then a command, to delete it.
+Tap **+** in the panel to add your own command: enter the text to send (and optionally a button label, and whether Enter is pressed after it). Added commands are saved on the server in `~/.nagi/commands.json`, so they show up on every device. Tap **Edit** and select a command to reorder it (◀ ▶), change it, or delete it.
 
 For full control over the layout, create `~/.nagi/buttons.html`:
 
